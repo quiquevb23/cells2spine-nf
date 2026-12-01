@@ -155,7 +155,8 @@ read_delineation <- function(delineation_dir, sample) {
 # Map delineation barcodes onto data barcodes. Exact match first; if most
 # don't match, fall back to the part after the last "_" (sample prefixes).
 align_barcodes <- function(delin_bc, data_bc) {
-  if (mean(delin_bc %in% data_bc) >= 0.5) return(delin_bc)
+  # delineated spots missing from the data (e.g. dropped by RCTD's UMI filter) -> NA
+  if (mean(delin_bc %in% data_bc) >= 0.5) return(ifelse(delin_bc %in% data_bc, delin_bc, NA_character_))
   strip <- function(x) sub(".*_", "", x)
   key <- strip(data_bc)
   if (anyDuplicated(key)) stop("barcodes are not unique after stripping prefixes")
