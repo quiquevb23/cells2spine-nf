@@ -15,6 +15,7 @@ include { DEG_AREA_ENRICHMENT      } from './modules/deg_area_enrichment'
 include { MASIGPRO_EXPRESSION      } from './modules/masigpro'
 include { MASIGPRO_ABUNDANCE       } from './modules/masigpro'
 include { COMPARE_CELL2LOC_RCTD    } from './modules/compare_cell2loc_rctd'
+include { validateParameters       } from 'plugin/nf-schema'
 // include { VALIDATE_PER_AREA        } from './modules/validate_per_area'      // TODO
 // include { VALIDATE_PER_CELLTYPE    } from './modules/validate_per_celltype'  // TODO
 
@@ -45,6 +46,10 @@ params.run_pairwise       = true    // per-contrast CSIDE / DEG_AREA / CT_GENE_E
 params.run_timecourse     = true    // maSigPro (needs >= 3 timepoints and a group per sample)
 params.gene_list          = null    // legacy single gene list for maSigPro expression
 params.masigpro           = [:]     // {areas, gene_lists, degree, Q, alfa, rsq, k, spot_min, ct_min, pseudocount}
+
+// Check params against nextflow_schema.json before deriving anything from them
+// (types, required inputs, existing paths, allowed values).
+validateParameters()
 
 // ---------------------------------------------------------------------------
 // Derived values from sample_metadata

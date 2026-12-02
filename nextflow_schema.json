@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/quiquevb23/cells2spine-nf/main/nextflow_schema.json",
+  "title": "cells2spine-nf pipeline parameters",
+  "description": "Spatial deconvolution (cell2location, RCTD/CSIDE), per-area DE, enrichment and maSigPro time course",
+  "type": "object",
+  "$defs": {
+    "input_output": {
+      "title": "Input / output",
+      "type": "object",
+      "required": ["single_cell_ref", "spatial_input", "ref_label", "sample_metadata"],
+      "properties": {
+        "single_cell_ref": {
+          "type": "string",
+          "format": "file-path",
+          "exists": true,
+          "pattern": "^\\S+\\.h5ad$",
+          "description": "Single-cell / single-nucleus reference AnnData (.h5ad) with a cell-type column (ref_label) and an obs 'condition' column"
+        },
+        "spatial_input": {
+          "type": "string",
+          "format": "directory-path",
+          "exists": true,
+          "description": "Directory with one spatial AnnData per sample (matched by spatial_h5ad_glob)"
+        },
+        "spatial_h5ad_glob": {
+          "type": "string",
+          "default": "*.h5ad",
+          "description": "Glob selecting the spatial .h5ad files inside spatial_input"
+        },
+        "outdir": {
+          "type": "string",
+          "format": "directory-path",
+          "default": "./results",
+          "description": "Output directory"
+        }
+      }
+    },
+    "reference": {
+      "title": "Cell-type reference",
+      "type": "object",
+      "properties": {
+        "ref_label": {
+          "type": "string",
+          "description": "obs column of the reference holding the cell-type labels"
+        },
+        "ref_level": {
+          "type": "string",
+          "description": "Annotation level tag used in output names (e.g. l3)"
+        },
+        "masked_celltypes": {
+          "type": "string",
+          "default": "",
+          "description": "Comma-separated cell types removed from the reference"
+        },
+        "manual_celltypes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Cell types analysed downstream (per-cell-type expression)"
+        },
+        "cutoff_celltypes": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "Abundance cutoff below which a cell type is zeroed in a spot"
+        },
+        "reference_by": {
+          "type": "string",
+          "enum": ["group", "condition", "pooled"],
+          "default": "group",
+          "description": "One deconvolution reference per group, per condition, or a single pooled one"
+        },
+        "reference_conditions": {
+          "type": "object",
+          "additionalProperties": { "type": "array", "items": { "type": "string" } },
+          "default": {},
+          "description": "Override {reference name: [sc obs 'condition' labels]}"
+        }
+      }
+    },
+    "design": {
+      "title": "Experimental design",
+      "type": "object",
+      "properties": {
+        "sample_metadata": {
+          "type": "array",
+          "minItems": 1,
+          "description": "One entry per spatial sample (one animal per sample for valid replication)",
+          "items": {
+            "type": "object",
+            "required": ["sample", "condition"],
+            "additionalProperties": false,
+            "properties": {
+              "sample":    { "type": "string", "description": "Sample id (matches the spatial file / delineation names)" },
+              "condition": { "type": "string", "description": "Condition label (must match the reference's obs 'condition')" },
+              "time":      { "type": "number", "description": "Timepoint (numeric; needed for maSigPro)" },
+              "group":     { "type": "string", "description": "Time series the sample belongs to (set for all samples or none)" }
+            }
+          }
+        },
+        "conditions": {
+          "type": "string",
+          "description": "Comma-separated condition list (legacy; derived from sample_metadata)"
+        },
+        "condition_order": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Condition order; without groups the first two are [test, ref]"
+        },
+        "baseline_group": {
+          "type": "string",
+          "description": "Group that is the shared time zero (e.g. healthy / SHAM)"
+        },
+        "group_order": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Series order; the first is the maSigPro reference series"
+        },
+        "contrasts": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "default": [],
+          "description": "Pairwise contrasts [[test, ref], ...]; empty = derived from the groups"
+        }
+      }
+    },
+    "areas": {
+      "title": "Spatial areas",
+      "type": "object",
+      "properties": {
+        "delineation_obs_key": {
+          "type": "string",
+          "description": "obs column of the spatial .h5ad with the area label per spot; unset = whole sample"
+        },
+        "areas": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Areas analysed; empty = whole sample"
+        }
+      }
+    },
+    "steps": {
+      "title": "Steps",
+      "type": "object",
+      "properties": {
+        "run_pairwise": {
+          "type": "boolean",
+          "default": true,
+          "description": "Per-contrast CSIDE / DEG_AREA / CT_GENE_EXPR / COMPARE"
+        },
+        "run_timecourse": {
+          "type": "boolean",
+          "default": true,
+          "description": "maSigPro (needs >= 3 timepoints and a group per sample)"
+        }
+      }
+    },
+    "masigpro_options": {
+      "title": "maSigPro time course",
+      "type": "object",
+      "properties": {
+        "masigpro": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": false,
+          "properties": {
+            "areas":       { "type": "array", "items": { "type": "string" }, "description": "Areas for the time course (default: areas)" },
+            "clusters":    { "type": "array", "items": { "type": "string" }, "description": "Old name of 'areas'" },
+            "gene_lists":  { "type": "array", "items": { "type": "string" }, "description": "Gene list files to restrict the expression analysis" },
+            "degree":      { "type": "integer", "minimum": 1, "description": "Polynomial degree (default 2, capped at n timepoints - 1)" },
+            "Q":           { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "FDR for p.vector (default 0.05)" },
+            "alfa":        { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Significance level for T.fit (default 0.05)" },
+            "rsq":         { "type": "number", "minimum": 0, "maximum": 1, "description": "R-squared cutoff for get.siggenes (default 0.4)" },
+            "k":           { "type": "integer", "minimum": 1, "description": "Number of profile clusters (default 9)" },
+            "spot_min":    { "type": "number", "minimum": 0, "description": "Min spot abundance (default 0.05)" },
+            "ct_min":      { "type": "number", "minimum": 0, "description": "Min mean cell-type proportion kept (default 0.02)" },
+            "pseudocount": { "type": "number", "exclusiveMinimum": 0, "description": "CLR pseudocount (default 1e-4)" }
+          }
+        },
+        "gene_list": {
+          "type": "string",
+          "format": "file-path",
+          "exists": true,
+          "description": "Legacy single gene list for maSigPro expression"
+        }
+      }
+    },
+    "containers": {
+      "title": "Containers",
+      "type": "object",
+      "properties": {
+        "container_cell2loc":   { "type": "string", "default": "ghcr.io/quiquevb23/cells2spine-cell2loc:latest" },
+        "container_rpy2":       { "type": "string", "default": "ghcr.io/quiquevb23/cells2spine-rpy2:latest" },
+        "container_cside":      { "type": "string", "default": "ghcr.io/quiquevb23/cells2spine-r-cside:latest" },
+        "container_enrichment": { "type": "string", "default": "ghcr.io/quiquevb23/cells2spine-r-enrichment:latest" }
+      }
+    }
+  },
+  "allOf": [
+    { "$ref": "#/$defs/input_output" },
+    { "$ref": "#/$defs/reference" },
+    { "$ref": "#/$defs/design" },
+    { "$ref": "#/$defs/areas" },
+    { "$ref": "#/$defs/steps" },
+    { "$ref": "#/$defs/masigpro_options" },
+    { "$ref": "#/$defs/containers" }
+  ]
+}

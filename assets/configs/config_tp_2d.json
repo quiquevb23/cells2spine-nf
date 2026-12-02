@@ -1,0 +1,30 @@
+{
+  "ref_level": "l3",
+  "single_cell_ref": "/storage/gge/Quique/TabulaeParalytica/prepared/single_cell/tabulae_paralytica_ref.h5ad",
+  "spatial_input": "/storage/gge/Quique/TabulaeParalytica/prepared/spatial",
+  "spatial_h5ad_glob": "*.h5ad",
+  "ref_label": "celltype_l3",
+  "conditions": "uninjured,crush_7d,crush_2m",
+  "condition_order": ["uninjured", "crush_7d", "crush_2m"],
+  "cutoff_celltypes": 0,
+  "areas": [],
+  "masked_celltypes": "unassigned",
+  "manual_celltypes": ["FILL_IN_FROM_celltype_counts_l3.tsv"],
+  "reference_by": "condition",
+  "baseline_group": "uninjured",
+  "group_order": ["crush"],
+  "sample_metadata": [
+    {"sample": "tp_uninjured_r1", "condition": "uninjured", "time": 0,  "group": "uninjured"},
+    {"sample": "tp_uninjured_r2", "condition": "uninjured", "time": 0,  "group": "uninjured"},
+    {"sample": "tp_uninjured_r3", "condition": "uninjured", "time": 0,  "group": "uninjured"},
+    {"sample": "tp_crush_7d_r1",  "condition": "crush_7d",  "time": 7,  "group": "crush"},
+    {"sample": "tp_crush_7d_r2",  "condition": "crush_7d",  "time": 7,  "group": "crush"},
+    {"sample": "tp_crush_7d_r3",  "condition": "crush_7d",  "time": 7,  "group": "crush"},
+    {"sample": "tp_crush_2m_r1",  "condition": "crush_2m",  "time": 60, "group": "crush"},
+    {"sample": "tp_crush_2m_r2",  "condition": "crush_2m",  "time": 60, "group": "crush"},
+    {"sample": "tp_crush_2m_r3",  "condition": "crush_2m",  "time": 60, "group": "crush"}
+  ],
+  "masigpro": {
+    "gene_lists": []
+  }
+}
