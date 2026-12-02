@@ -144,7 +144,7 @@ workflow {
     EXTRACT_SPATIAL_INPUTS(
         file(params.spatial_input),
         samples,
-        params.delineation_obs_key,   // null → no delineation CSV written
+        params.delineation_obs_key ?: '',   // unset → '' → no delineation CSV written (a null val input is an error)
         params.spatial_h5ad_glob
     )
 
