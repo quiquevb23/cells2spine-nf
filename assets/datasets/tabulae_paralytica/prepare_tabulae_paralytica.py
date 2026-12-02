@@ -27,6 +27,7 @@ import glob
 import gzip
 import json
 import os
+import re
 
 import numpy as np
 import pandas as pd
@@ -42,6 +43,10 @@ SPATIAL_COND = {"uninjured": ("uninjured", 0), "7days": ("crush_7d", 7), "2month
 SC_COND = {("uninjured", "uninjured"): "uninjured",
            ("timecourse", "7d"): "crush_7d",
            ("timecourse", "2m"): "crush_2m"}
+
+
+def clean_label(s):
+    return re.sub(r"[^A-Za-z0-9]+", "_", str(s)).strip("_")
 
 
 def open_maybe_gz(path, mode="rt"):
@@ -214,7 +219,9 @@ def build_reference(geo, out_dir, level):
         for c in layers[:k]:                     # deepest non-NA layer up to k
             v = obs[c].astype("object")
             lab = v.where(v.notna() & (v.astype(str) != "NA"), lab)
-        obs[f"celltype_l{k}"] = lab.fillna("unassigned").astype(str)
+        # labels end up in command lines, comma-separated params and file names:
+        # "Mature oligodendrocytes (MOL), ischemic" -> "Mature_oligodendrocytes_MOL_ischemic"
+        obs[f"celltype_l{k}"] = lab.fillna("unassigned").astype(str).map(clean_label)
     ad = sc.AnnData(X=X, obs=obs, var=pd.DataFrame(index=features))
     ad.var_names_make_unique()
     for c in ad.obs.columns:

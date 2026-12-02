@@ -8,8 +8,15 @@
   "condition_order": ["uninjured", "crush_7d", "crush_2m"],
   "cutoff_celltypes": 0,
   "areas": [],
-  "masked_celltypes": "unassigned",
-  "manual_celltypes": ["FILL_IN_FROM_celltype_counts_l3.tsv"],
+  "masked_celltypes": "unassigned,Astrocytes_cycling",
+  "manual_celltypes": [
+    "Astrocytes", "B_cells", "DE", "DI", "Ependymal_cells", "Infiltrating_bordering_leukocytes",
+    "Mature_oligodendrocytes_MOL", "Mature_oligodendrocytes_MOL_ischemic", "Microglia",
+    "Myelin_forming_oligodendrocytes_MFOL", "NK_T_cells", "Newly_formed_oligodendrocytes_NFOL",
+    "Oligodendrocytes_precursor_cells_OPC", "Oligodendrocytes_precursor_cells_OPC_differentiating",
+    "Pericytes", "Peripheral_macrophages", "VE", "VI", "Vascular_endothelial_cells",
+    "Vascular_leptomeningeal_cells"
+  ],
   "reference_by": "condition",
   "baseline_group": "uninjured",
   "group_order": ["crush"],
