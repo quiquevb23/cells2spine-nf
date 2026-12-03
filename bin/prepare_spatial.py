@@ -20,6 +20,7 @@ uns['spatial'][<sample>] (images + scalefactors) when available.
 """
 import argparse
 import os
+import re
 import sys
 
 import numpy as np
@@ -85,6 +86,29 @@ def read_delineation(path, sample):
     return area
 
 
+BARCODE_CORE = re.compile(r"([ACGTN]{10,}-\d+)$")
+
+
+def match_barcodes(area, spots, sample):
+    """Align delineation barcodes to the spot names. Exact match first; otherwise match on the
+    10x barcode at the end of the name, so prefixes added by other tools (e.g. 'slice_1_') or by
+    concatenation in scanpy/Seurat do not matter. Returns the area per spot name (NaN if unlisted)."""
+    exact = area.reindex(spots)
+    if exact.notna().sum() >= 0.5 * len(area):
+        return exact, "exact"
+    def core(names):
+        return pd.Series([m.group(1) if (m := BARCODE_CORE.search(str(n))) else None for n in names], index=names)
+    a_core, s_core = core(area.index), core(spots)
+    for what, c in (("delineation", a_core), ("spot", s_core)):
+        if c.isna().any():
+            return exact, "exact"                     # not all names end in a 10x barcode: no fallback
+        if c.duplicated().any():
+            raise SystemExit(f"{sample}: {what} names repeat the same 10x barcode with different prefixes "
+                             f"(e.g. {list(c[c.duplicated(keep=False)].index[:2])}); one sample per file")
+    by_core = pd.Series(area.values, index=a_core.values)
+    return pd.Series(by_core.reindex(s_core.values).values, index=spots), "10x barcode (prefixes ignored)"
+
+
 def main():
     a = parse_args()
     ad = read_spaceranger(a.spaceranger_dir, a.sample) if a.spaceranger_dir else read_h5ad(a.h5ad, a.sample)
@@ -97,15 +121,16 @@ def main():
 
     if a.delineation:
         area = read_delineation(a.delineation, a.sample)
-        hit = area.index.intersection(ad.obs_names)
-        if len(hit) < 0.5 * len(area):
+        per_spot, how = match_barcodes(area, ad.obs_names, a.sample)
+        hit = per_spot.notna()
+        if hit.sum() < 0.5 * len(area):
             raise SystemExit(
-                f"{a.sample}: only {len(hit)} of {len(area)} delineation barcodes are spots of this sample "
+                f"{a.sample}: only {int(hit.sum())} of {len(area)} delineation barcodes are spots of this sample "
                 f"(delineation: {list(area.index[:2])}, spots: {list(ad.obs_names[:2])})")
-        ad = ad[hit].copy()
-        ad.obs[AREA_KEY] = area.reindex(ad.obs_names).astype(str).values
-        print(f"{a.sample}: delineation kept {ad.n_obs} of {n_in} spots; areas "
-              f"{ad.obs[AREA_KEY].value_counts().to_dict()}")
+        ad = ad[hit.values].copy()
+        ad.obs[AREA_KEY] = per_spot[hit].astype(str).values
+        print(f"{a.sample}: delineation matched {int(hit.sum())} of {len(area)} listed spots ({how}); "
+              f"kept {ad.n_obs} of {n_in} spots; areas {ad.obs[AREA_KEY].value_counts().to_dict()}")
     elif a.obs_key:
         if a.obs_key not in ad.obs:
             raise SystemExit(f"{a.sample}: obs key '{a.obs_key}' not in {a.h5ad} (obs: {list(ad.obs.columns)})")
