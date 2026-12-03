@@ -7,7 +7,7 @@ process DEG_AREA_PIPELINE {
 
     input:
     tuple val(cid), val(samples), val(conditions_map), val(condition_order)
-    path spatial_input        // raw h5ad root: <spatial_input>/<sample>/outs/matrices/<glob>
+    path spatial_dirs, stageAs: 'spatial_input/*'   // <sample>/outs/matrices/<glob>, one dir per sample
     val  h5ad_glob
     val  ref_level
     path delineation_dir      // "delineation" directory, or [] when not configured
@@ -23,7 +23,7 @@ process DEG_AREA_PIPELINE {
     python3 /usr/local/bin/DEG_areas_pipeline.py \\
         --ref_level         ${ref_level} \\
         --output_base_dir   . \\
-        --spatial_input     ${spatial_input} \\
+        --spatial_input     spatial_input \\
         --spatial_h5ad_glob "${h5ad_glob}" \\
         --samples           ${samples.join(' ')} \\
         --conditions_map    ${conditions_map.join(' ')} \\

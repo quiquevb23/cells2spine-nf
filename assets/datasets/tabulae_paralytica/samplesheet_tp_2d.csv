@@ -1,0 +1,10 @@
+sample,condition,time,group,h5ad
+tp_uninjured_r1,uninjured,0,uninjured,/storage/gge/Quique/TabulaeParalytica/prepared/spatial/tp_uninjured_r1/outs/matrices/tp_uninjured_r1.h5ad
+tp_uninjured_r2,uninjured,0,uninjured,/storage/gge/Quique/TabulaeParalytica/prepared/spatial/tp_uninjured_r2/outs/matrices/tp_uninjured_r2.h5ad
+tp_uninjured_r3,uninjured,0,uninjured,/storage/gge/Quique/TabulaeParalytica/prepared/spatial/tp_uninjured_r3/outs/matrices/tp_uninjured_r3.h5ad
+tp_crush_7d_r1,crush_7d,7,crush,/storage/gge/Quique/TabulaeParalytica/prepared/spatial/tp_crush_7d_r1/outs/matrices/tp_crush_7d_r1.h5ad
+tp_crush_7d_r2,crush_7d,7,crush,/storage/gge/Quique/TabulaeParalytica/prepared/spatial/tp_crush_7d_r2/outs/matrices/tp_crush_7d_r2.h5ad
+tp_crush_7d_r3,crush_7d,7,crush,/storage/gge/Quique/TabulaeParalytica/prepared/spatial/tp_crush_7d_r3/outs/matrices/tp_crush_7d_r3.h5ad
+tp_crush_2m_r1,crush_2m,60,crush,/storage/gge/Quique/TabulaeParalytica/prepared/spatial/tp_crush_2m_r1/outs/matrices/tp_crush_2m_r1.h5ad
+tp_crush_2m_r2,crush_2m,60,crush,/storage/gge/Quique/TabulaeParalytica/prepared/spatial/tp_crush_2m_r2/outs/matrices/tp_crush_2m_r2.h5ad
+tp_crush_2m_r3,crush_2m,60,crush,/storage/gge/Quique/TabulaeParalytica/prepared/spatial/tp_crush_2m_r3/outs/matrices/tp_crush_2m_r3.h5ad

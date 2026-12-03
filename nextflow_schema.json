@@ -8,8 +8,17 @@
     "input_output": {
       "title": "Input / output",
       "type": "object",
-      "required": ["single_cell_ref", "spatial_input", "ref_label", "sample_metadata", "organism"],
+      "required": ["single_cell_ref", "ref_label", "organism"],
       "properties": {
+        "input": {
+          "type": "string",
+          "format": "file-path",
+          "exists": true,
+          "mimetype": "text/csv",
+          "pattern": "^\\S+\\.csv$",
+          "schema": "assets/schema_input.json",
+          "description": "Samplesheet CSV, one row per spatial sample: sample, condition, time, group, spaceranger (Space Ranger outs/) or h5ad, delineation (optional CSV: barcode, area). Replaces sample_metadata + spatial_input."
+        },
         "organism": {
           "type": "string",
           "enum": ["rat", "mouse", "human"],
@@ -26,7 +35,7 @@
           "type": "string",
           "format": "directory-path",
           "exists": true,
-          "description": "Directory with one spatial AnnData per sample (matched by spatial_h5ad_glob)"
+          "description": "Legacy (use the samplesheet, --input): directory with <sample>/outs/matrices/<spatial_h5ad_glob> per sample"
         },
         "spatial_h5ad_glob": {
           "type": "string",
@@ -96,8 +105,7 @@
       "properties": {
         "sample_metadata": {
           "type": "array",
-          "minItems": 1,
-          "description": "One entry per spatial sample (one animal per sample for valid replication)",
+          "description": "Legacy (use the samplesheet, --input): one entry per spatial sample (one animal per sample for valid replication)",
           "items": {
             "type": "object",
             "required": ["sample", "condition"],
@@ -149,7 +157,7 @@
       "properties": {
         "delineation_obs_key": {
           "type": "string",
-          "description": "obs column of the spatial .h5ad with the area label per spot; unset = whole sample"
+          "description": "obs column of the spatial .h5ad with the area label per spot (legacy input, or samplesheet rows given as h5ad without a delineation CSV); unset = whole sample"
         },
         "areas": {
           "type": "array",

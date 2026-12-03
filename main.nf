@@ -4,6 +4,7 @@ nextflow.enable.dsl = 2
 // ---------------------------------------------------------------------------
 // Module imports
 // ---------------------------------------------------------------------------
+include { PREPARE_SPATIAL          } from './modules/prepare_spatial'
 include { EXTRACT_SPATIAL_INPUTS   } from './modules/extract_spatial_inputs'
 include { CELL2LOC_REFERENCE       } from './modules/cell2loc_owndata'
 include { CELL2LOC_MAP             } from './modules/cell2loc_owndata'
@@ -16,6 +17,7 @@ include { MASIGPRO_EXPRESSION      } from './modules/masigpro'
 include { MASIGPRO_ABUNDANCE       } from './modules/masigpro'
 include { COMPARE_CELL2LOC_RCTD    } from './modules/compare_cell2loc_rctd'
 include { validateParameters       } from 'plugin/nf-schema'
+include { samplesheetToList        } from 'plugin/nf-schema'
 // include { VALIDATE_PER_AREA        } from './modules/validate_per_area'      // TODO
 // include { VALIDATE_PER_CELLTYPE    } from './modules/validate_per_celltype'  // TODO
 
@@ -23,6 +25,7 @@ include { validateParameters       } from 'plugin/nf-schema'
 // Parameter defaults (biology-specific values come from --params-file JSON)
 // ---------------------------------------------------------------------------
 params.outdir             = "./results"
+params.input              = null    // samplesheet CSV: sample,condition,time,group,spaceranger|h5ad,delineation
 params.ref_level          = null
 params.single_cell_ref    = null
 params.spatial_input      = null
@@ -54,12 +57,55 @@ params.masigpro           = [:]     // {areas, gene_lists, degree, Q, alfa, rsq,
 validateParameters()
 
 // ---------------------------------------------------------------------------
-// Derived values from sample_metadata
+// Samples: from the samplesheet (--input) or, legacy, from sample_metadata +
+// spatial_input (<spatial_input>/<sample>/outs/matrices/<spatial_h5ad_glob>)
 // ---------------------------------------------------------------------------
-def meta            = params.sample_metadata
-if (!meta) {
-    error "params.sample_metadata is empty: pass the config with -params-file <json> (one dash; --params-file is ignored)"
+def blank = { v -> v == null || v == [] || v.toString().trim() == '' }
+def sheetRows = []          // [[sample, spaceranger | [], h5ad | [], delineation | []], ...]
+def meta
+if (params.input) {
+    if (params.sample_metadata) {
+        error "Give the samples either as a samplesheet (--input) or as sample_metadata in the config, not both"
+    }
+    def rows = samplesheetToList(params.input, "${projectDir}/assets/schema_input.json")
+    meta = rows.collect { r ->
+        def m = r[0]
+        [sample: m.sample, condition: m.condition,
+         time: blank(m.time) ? null : m.time, group: blank(m.group) ? null : m.group]
+    }
+    sheetRows = rows.collect { r ->
+        def m = r[0]; def sr = r[1]; def h5 = r[2]; def dl = r[3]
+        if (blank(sr) == blank(h5)) {
+            error "samplesheet, sample '${m.sample}': give exactly one of 'spaceranger' (Space Ranger outs/) or 'h5ad'"
+        }
+        [m.sample, blank(sr) ? [] : sr, blank(h5) ? [] : h5, blank(dl) ? [] : dl]
+    }
+    def nDelin = sheetRows.count { it[3] }
+    if (nDelin && nDelin != sheetRows.size()) {
+        error "samplesheet: 'delineation' is set for ${nDelin} of ${sheetRows.size()} samples; set it for all or none"
+    }
+    if (nDelin && params.delineation_obs_key) {
+        log.warn "delineation CSVs given in the samplesheet: delineation_obs_key '${params.delineation_obs_key}' is ignored"
+    }
+    if (!nDelin && params.delineation_obs_key && sheetRows.any { it[1] }) {
+        error "delineation_obs_key only works with h5ad inputs; for Space Ranger inputs give a delineation CSV per sample"
+    }
+} else {
+    meta = params.sample_metadata
+    if (!meta) {
+        error "No samples: give a samplesheet (--input samplesheet.csv) or sample_metadata in the config " +
+              "(pass the config with -params-file <json>, one dash)"
+    }
+    if (!params.spatial_input) {
+        error "sample_metadata needs spatial_input (or use a samplesheet with --input)"
+    }
 }
+// Areas: samplesheet inputs carry them in obs['manual_delineation'] (prepare_spatial.py)
+def delineationKey = params.input
+    ? ((sheetRows.any { it[3] } || params.delineation_obs_key) ? 'manual_delineation' : '')
+    : (params.delineation_obs_key ?: '')
+def h5adGlob = params.input ? '*.h5ad' : params.spatial_h5ad_glob
+
 def samples         = meta.collect { it.sample }
 def conditions_map  = meta.collect { "${it.sample}:${it.condition}" }
 def timepoints      = meta.collect { it.time }.findAll { it != null }.unique()
@@ -141,17 +187,33 @@ workflow {
     }
 
     // ------------------------------------------------------------------
+    // 0. Spatial sample dirs, staged downstream as ./spatial_input/<sample>
+    //    samplesheet: PREPARE_SPATIAL (Space Ranger outs/ or h5ad + optional
+    //    delineation CSV); legacy: <spatial_input>/<sample> as given
+    // ------------------------------------------------------------------
+    def spatialDirsCh
+    if (params.input) {
+        PREPARE_SPATIAL(
+            Channel.fromList(sheetRows.collect { r -> tuple(r[0], r[1], r[2], r[3]) }),
+            params.delineation_obs_key ?: ''
+        )
+        spatialDirsCh = PREPARE_SPATIAL.out.sample_dir.collect()
+    } else {
+        spatialDirsCh = Channel.value(samples.collect { s -> file("${params.spatial_input}/${s}", checkIfExists: true) })
+    }
+
+    // ------------------------------------------------------------------
     // 1. Extract spatial inputs (counts, coords, delineation) from h5ad
     // ------------------------------------------------------------------
     EXTRACT_SPATIAL_INPUTS(
-        file(params.spatial_input),
+        spatialDirsCh,
         samples,
-        params.delineation_obs_key ?: '',   // unset → '' → no delineation CSV written (a null val input is an error)
-        params.spatial_h5ad_glob
+        delineationKey,   // '' → no delineation CSV written (a null val input is an error)
+        h5adGlob
     )
 
     // Channel: delineation directory or empty list when not configured
-    def delineationCh = params.delineation_obs_key
+    def delineationCh = delineationKey
         ? EXTRACT_SPATIAL_INPUTS.out.delineation
         : Channel.value([])
 
@@ -174,8 +236,8 @@ workflow {
 
     CELL2LOC_MAP(
         mapInputCh,
-        file(params.spatial_input),
-        params.spatial_h5ad_glob,
+        spatialDirsCh,
+        h5adGlob,
         params.cutoff_celltypes
     )
 
@@ -229,11 +291,11 @@ workflow {
 
         // 5. DEG by area (independent of the CSIDE chain)
         // NOTE: DEG_areas_pipeline.py reads the raw h5ad (needs full counts + obs),
-        //       so it gets spatial_input like CELL2LOC_MAP, not the counts CSVs.
+        //       so it gets the spatial sample dirs like CELL2LOC_MAP, not the counts CSVs.
         DEG_AREA_PIPELINE(
             contrastCh,
-            file(params.spatial_input),
-            params.spatial_h5ad_glob,
+            spatialDirsCh,
+            h5adGlob,
             params.ref_level,
             delineationCh,
             areaList

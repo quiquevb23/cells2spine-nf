@@ -1,0 +1,3 @@
+sample,condition,time,group,spaceranger,delineation
+sp16,healthy,0,healthy,/storage/gge/Quique/Cells2SpineData/full_exp/spatial/RUN_SP16/matrices/sp16/outs,/storage/gge/Quique/Cells2SpineData/full_exp/spatial/delineations/sp16_manual_delineation.csv
+sp19,SCI_10d,10,SCI,/storage/gge/Quique/Cells2SpineData/full_exp/spatial/RUN_SP19/matrices/sp19/outs,/storage/gge/Quique/Cells2SpineData/full_exp/spatial/delineations/sp19_manual_delineation.csv

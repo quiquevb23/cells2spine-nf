@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/quiquevb23/cells2spine-nf/main/assets/schema_input.json",
+  "title": "cells2spine-nf samplesheet",
+  "description": "One row per spatial sample. Give either spaceranger (Space Ranger outs/ directory) or h5ad.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "sample": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.-]+$",
+        "errorMessage": "sample: letters, digits, '_', '.' or '-' only (no spaces)",
+        "meta": ["sample"]
+      },
+      "condition": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.-]+$",
+        "errorMessage": "condition: letters, digits, '_', '.' or '-' only (no spaces)",
+        "meta": ["condition"]
+      },
+      "time": {
+        "type": "number",
+        "errorMessage": "time must be a number (e.g. days after injury; 0 for the baseline)",
+        "meta": ["time"]
+      },
+      "group": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.-]*$",
+        "errorMessage": "group: letters, digits, '_', '.' or '-' only (no spaces)",
+        "meta": ["group"]
+      },
+      "spaceranger": {
+        "type": "string",
+        "format": "directory-path",
+        "exists": true,
+        "errorMessage": "spaceranger must be an existing Space Ranger outs/ directory"
+      },
+      "h5ad": {
+        "type": "string",
+        "format": "file-path",
+        "exists": true,
+        "pattern": "^\\S+\\.h5ad$",
+        "errorMessage": "h5ad must be an existing .h5ad file"
+      },
+      "delineation": {
+        "type": "string",
+        "format": "file-path",
+        "exists": true,
+        "pattern": "^\\S+\\.csv$",
+        "errorMessage": "delineation must be an existing CSV (barcode, area)"
+      }
+    },
+    "required": ["sample", "condition"]
+  },
+  "uniqueEntries": ["sample"]
+}

@@ -13,22 +13,24 @@ import numpy as np
 import scipy.sparse as sp
 
 
-def _check_counts(X, where, n_rows=2000):
+REF_HINT = "set --ref_counts_layer to where the reference keeps them ('X', 'raw' or a layers[] name)"
+
+
+def _check_counts(X, where, n_rows=2000, label="ref_counts_layer", hint=REF_HINT):
     sub = X[: min(n_rows, X.shape[0])]
     vals = sub.data if sp.issparse(sub) else np.asarray(sub).ravel()
     if vals.size == 0:
-        raise SystemExit(f"ref_counts_layer '{where}': the first {sub.shape[0]} cells have no non-zero values")
+        raise SystemExit(f"{label} '{where}': the first {sub.shape[0]} cells have no non-zero values")
     vmin = float(vals.min())
     non_int = float(np.abs(vals - np.round(vals)).max())
     if vmin < 0 or non_int > 1e-6:
         raise SystemExit(
-            f"ref_counts_layer '{where}' does not look like raw counts "
+            f"{label} '{where}' does not look like raw counts "
             f"(min {vmin:.3g}, max deviation from an integer {non_int:.3g}). "
-            f"cell2location and RCTD need raw integer counts: set --ref_counts_layer to the layer "
-            f"that holds them ('X', 'raw' or a layers[] name).")
+            f"cell2location and RCTD need raw integer counts: {hint}.")
 
 
-def use_raw_counts(adata, where="counts"):
+def use_raw_counts(adata, where="counts", label="ref_counts_layer", hint=REF_HINT):
     """Return an AnnData whose X holds the raw counts found at `where`; layers are dropped."""
     if where == "raw":
         if adata.raw is None:
@@ -50,7 +52,7 @@ def use_raw_counts(adata, where="counts"):
     out.raw = None
     if not sp.issparse(out.X):
         out.X = sp.csr_matrix(out.X)
-    _check_counts(out.X, where)
+    _check_counts(out.X, where, label=label, hint=hint)
     out.layers["counts"] = out.X           # downstream code that still reads layers['counts'] keeps working
-    print(f"Reference counts taken from '{where}': {out.n_obs} cells x {out.n_vars} genes")
+    print(f"Counts taken from '{where}': {out.n_obs} cells x {out.n_vars} genes")
     return out

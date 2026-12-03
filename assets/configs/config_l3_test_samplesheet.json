@@ -1,0 +1,69 @@
+{
+  "organism": "rat",
+  "ref_level": "l3",
+  "single_cell_ref": "/storage/gge/Quique/Cells2SpineData/full_exp/single-cell/runs_joined/joined/adata_combined.h5ad",
+  "input": "assets/configs/samplesheet_l3_test.csv",
+  "ref_label": "celltypes_l3_tabulae",
+  "conditions": "SCI_10d,healthy",
+  "condition_order": [
+    "SCI_10d",
+    "healthy"
+  ],
+  "cutoff_celltypes": 0,
+  "areas": [
+    "Dorsal_gm",
+    "Ventral_gm"
+  ],
+  "masked_celltypes": "Astrocytes_Oligo,Microglia_Oligo,Microglia_low,VEL_V2a_Vsx2,junk,CSF_N",
+  "manual_celltypes": [
+    "Astrocytes_protoplasmic",
+    "Astrocytes_fibrous",
+    "Astrocytes_Oligo",
+    "Ependymal",
+    "MFOL",
+    "MOL",
+    "Microglia",
+    "Microglia_Oligo",
+    "Microglia_reactive",
+    "NFOL",
+    "OPC",
+    "Vascular",
+    "Vascular_Endothelial",
+    "Peripheral_immune_cells",
+    "Neural_stem_cells",
+    "Motor_neurons",
+    "VEP",
+    "V1",
+    "DI_Rorb",
+    "MEP",
+    "MEL",
+    "MI",
+    "VCL_V0d_V2b",
+    "DE_Maf",
+    "DI_Pdyn",
+    "DE_Sox5_Tac1",
+    "DI_Npy",
+    "DE_Rreb1",
+    "DE_Sox5_Tac2",
+    "DE_Cpne4_Prkcg",
+    "DE_Reln",
+    "CSF_N",
+    "VEP_V0",
+    "Microglia_low",
+    "VEL_V2a_Vsx2",
+    "junk"
+  ],
+  "reference_by": "group",
+  "reference_conditions": {
+    "SCI": [
+      "SCI_10d",
+      "SCI_30d"
+    ]
+  },
+  "baseline_group": "healthy",
+  "group_order": [
+    "SCI",
+    "bPAC"
+  ],
+  "masigpro": {}
+}

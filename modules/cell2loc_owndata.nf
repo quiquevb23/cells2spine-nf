@@ -64,7 +64,7 @@ process CELL2LOC_MAP {
     // reference dir is staged where cell2loc_owndata.py expects it:
     // ./cell2location_map/reference_signatures_<condition>
     tuple val(condition), val(sample), path(ref_signatures, stageAs: 'cell2location_map/*')
-    path spatial_input
+    path spatial_dirs, stageAs: 'spatial_input/*'   // <sample>/outs/matrices/<glob>, one dir per sample
     val  h5ad_glob
     val  cutoff_celltypes
 
@@ -78,7 +78,7 @@ process CELL2LOC_MAP {
         --mode map \\
         --sample ${sample} \\
         --condition ${condition} \\
-        --spatial_input ${spatial_input} \\
+        --spatial_input spatial_input \\
         --spatial_h5ad_glob "${h5ad_glob}" \\
         --cutoff_celltypes ${cutoff_celltypes} \\
         --output_base_dir .

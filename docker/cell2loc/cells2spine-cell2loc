@@ -16,6 +16,7 @@ WORKDIR /workspace
 COPY bin/cell2loc_owndata.py \
      bin/conversor_ref.py \
      bin/ref_counts.py \
+     bin/prepare_spatial.py \
      bin/conversor.py \
      bin/extract_delineation.py \
      /usr/local/bin/
