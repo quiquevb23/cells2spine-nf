@@ -11,6 +11,7 @@ import pandas as pd
 import multiprocessing
 import re
 from scipy.io import mmwrite
+from ref_counts import use_raw_counts   # bin/ref_counts.py (copied next to this script)
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Convert scRNA-seq reference for RCTD")
@@ -22,6 +23,8 @@ def parse_args():
                         help="With ONE --conditions name: comma-separated obs['condition'] labels "
                              "pooled into data/reference_<name> (e.g. a group or 'pooled' reference)")
     parser.add_argument('--masked_celltypes', type=str, default="")
+    parser.add_argument('--ref_counts_layer', type=str, default="counts",
+                        help="where the reference raw counts are: a layers[] name, 'X' or 'raw'")
 
     return parser.parse_args()
 
@@ -66,6 +69,7 @@ if __name__ == "__main__":
             raise SystemExit(f"No cells with obs['condition'] in {ref_conds}")
         print(f"reference_{cond}: sc conditions {ref_conds}, {adata_ref_cond.n_obs} cells")
         adata_ref_cond = adata_ref_cond[~adata_ref_cond.obs[ref_label].isin(masked_celltypes)].copy()
+        adata_ref_cond = use_raw_counts(adata_ref_cond, args.ref_counts_layer)
 
         reference_out_dir = os.path.join(out_dir, f"reference_{cond}")
         os.makedirs(reference_out_dir, exist_ok=True)

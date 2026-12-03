@@ -4,6 +4,7 @@
   "spatial_input": "/storage/gge/Quique/TabulaeParalytica/prepared/spatial",
   "spatial_h5ad_glob": "*.h5ad",
   "ref_label": "celltype_l3",
+  "ref_counts_layer": "X",
   "conditions": "uninjured,crush_7d,crush_2m",
   "condition_order": ["uninjured", "crush_7d", "crush_2m"],
   "cutoff_celltypes": 0,

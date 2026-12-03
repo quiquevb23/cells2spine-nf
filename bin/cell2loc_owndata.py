@@ -17,6 +17,7 @@ from scipy import sparse
 from scipy.sparse import csr_matrix
 import re
 import glob
+from ref_counts import use_raw_counts   # bin/ref_counts.py (copied next to this script)
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -38,6 +39,8 @@ def parse_args():
     parser.add_argument('--single_cell_ref', type=str)
     parser.add_argument('--ref_label', type=str)
     parser.add_argument('--masked_celltypes', type=str, default="")
+    parser.add_argument('--ref_counts_layer', type=str, default="counts",
+        help="where the reference raw counts are: a layers[] name, 'X' or 'raw' (default: counts)")
 
     # --mode map
     parser.add_argument('--spatial_input', type=str)
@@ -519,6 +522,7 @@ if args.mode == 'reference':
                          f"(available: {sorted(adata_ref.obs['condition'].astype(str).unique())})")
     adata_ref_cond = adata_ref[adata_ref.obs['condition'].isin(ref_conds)].copy()
     del adata_ref  # free the full multi-condition reference before training
+    adata_ref_cond = use_raw_counts(adata_ref_cond, args.ref_counts_layer)
 
     print(f"Reference: {cond} = sc conditions {ref_conds} ({adata_ref_cond.n_obs} cells) | "
           f"ref_label: {ref_label} | masked: {masked_celltypes}")

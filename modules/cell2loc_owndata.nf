@@ -35,13 +35,15 @@ process CELL2LOC_REFERENCE {
         --single_cell_ref ${single_cell_ref} \\
         --ref_label ${ref_label} \\
         --masked_celltypes "${masked_celltypes}" \\
+        --ref_counts_layer ${params.ref_counts_layer} \\
         --output_base_dir .
 
     python3 /usr/local/bin/conversor_ref.py \\
         --sc_ref_path ${single_cell_ref} --output_base_dir . \\
         --ref_label ${ref_label} --conditions ${condition} \\
         --ref_conditions ${sc_conditions.join(',')} \\
-        --masked_celltypes "${masked_celltypes}"
+        --masked_celltypes "${masked_celltypes}" \\
+        --ref_counts_layer ${params.ref_counts_layer}
     """
 
     stub:

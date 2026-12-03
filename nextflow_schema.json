@@ -44,6 +44,12 @@
           "type": "string",
           "description": "obs column of the reference holding the cell-type labels"
         },
+        "ref_counts_layer": {
+          "type": "string",
+          "default": "counts",
+          "pattern": "^\\S+$",
+          "description": "Where the reference raw integer counts are: a layers[] name, 'X' or 'raw' (adata.raw). Checked at run time."
+        },
         "ref_level": {
           "type": "string",
           "description": "Annotation level tag used in output names (e.g. l3)"
