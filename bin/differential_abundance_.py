@@ -50,7 +50,8 @@ def run_scCODA_spotlevel(
     ref_celltype,
     output_prefix,
     test_cond,
-    ref_cond
+    ref_cond,
+    save_pickle=False
 ):
     try:
         # Ensure categorical covariates
@@ -89,18 +90,21 @@ def run_scCODA_spotlevel(
             num_burnin=5000,
             verbose=True
         )
-        # Save pickle object
-        save_path = f"{output_prefix}_scCODA_result_spotlevel.pkl"
-        result.save(save_path)
+        # The full result holds the whole per-spot MCMC trace (10+ GB per
+        # area x method); only keep it on request.
+        if save_pickle:
+            result.save(f"{output_prefix}_scCODA_result_spotlevel.pkl")
 
-
-        summary = result.summary()
-        if summary is None:
-            print(f"⚠️ No credible effects for {output_prefix}")
-            return None
-
-        summary.to_csv(f"{output_prefix}_scCODA_summary.csv")
-        return summary
+        # result.summary() only prints (returns None); the tables come from
+        # summary_prepare() -> (intercept_df, effect_df).
+        result.summary()
+        intercept_df, effect_df = result.summary_prepare()
+        intercept_df.to_csv(f"{output_prefix}_scCODA_intercepts.csv")
+        effect_df.to_csv(f"{output_prefix}_scCODA_effects.csv")
+        credible = result.credible_effects()
+        credible.to_frame("credible").to_csv(f"{output_prefix}_scCODA_credible.csv")
+        print(f"{output_prefix}: {int(credible.sum())} credible effect(s)")
+        return effect_df
 
     except Exception as e:
         print(f"❌ scCODA failed for {output_prefix}: {e}")
@@ -125,6 +129,9 @@ def main():
     parser.add_argument("--condition_order", nargs=2, required=True,
         help="Condition contrast order: test first, reference second"
     )
+
+    parser.add_argument("--save_pickle", action="store_true",
+        help="Also save the full scCODA result (MCMC trace, 10+ GB per area x method)")
 
     args = parser.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
@@ -189,7 +196,8 @@ def main():
                 ref_celltype="MOL",
                 output_prefix=out_prefix,
                 test_cond=test_cond,
-                ref_cond=ref_cond
+                ref_cond=ref_cond,
+                save_pickle=args.save_pickle
             )
 
     print("✅ Spot-level scCODA finished.")

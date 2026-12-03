@@ -432,7 +432,8 @@ def deconvolution_training(adata_vis, inf_aver, sample, sample_out_dir, plots_di
             columns=adata_vis.obs_names
         )
 
-        counts_ct.to_csv(os.path.join(gene_expr_ct_dir, f"{sample}_{n}_gene_expr_unfiltered.csv"))
+        # (the unfiltered matrix is no longer written: nothing reads it and it
+        #  took ~1.5 GB per sample)
 
         # ---- Apply filtering per spot ----
         counts_ct_filt = counts_ct.copy()
