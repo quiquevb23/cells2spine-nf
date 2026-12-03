@@ -1,4 +1,5 @@
 {
+  "organism": "rat",
   "ref_level": "l3",
   "single_cell_ref": "/storage/gge/Quique/Cells2SpineData/full_exp/single-cell/runs_joined/joined/adata_combined.h5ad",
   "spatial_input": "/storage/gge/Quique/Cells2SpineData/full_exp/spatial/matrices/indiv_samples",

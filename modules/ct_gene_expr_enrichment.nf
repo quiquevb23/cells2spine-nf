@@ -14,8 +14,8 @@ process CT_GENE_EXPR_ENRICHMENT {
     script:
     """
     mkdir -p FunctionalEnrichment/GSEA FunctionalEnrichment/ORA
-    Rscript /usr/local/bin/GSEA.R --deg_dir ${deg_dir} --output_dir FunctionalEnrichment/GSEA
-    Rscript /usr/local/bin/ORA.R  --deg_dir ${deg_dir} --output_dir FunctionalEnrichment/ORA
+    Rscript /usr/local/bin/GSEA.R --deg_dir ${deg_dir} --output_dir FunctionalEnrichment/GSEA --organism ${params.organism}
+    Rscript /usr/local/bin/ORA.R  --deg_dir ${deg_dir} --output_dir FunctionalEnrichment/ORA --organism ${params.organism}
     """
 
     stub:

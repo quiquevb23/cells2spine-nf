@@ -7,7 +7,6 @@ if (file.exists("renv.lock") && requireNamespace("renv", quietly = TRUE)) {
 
 library(optparse)
 library(clusterProfiler)
-library(org.Rn.eg.db)
 library(dplyr)
 library(readr)
 library(stringr)
@@ -18,10 +17,26 @@ option_list <- list(
   make_option(c("--deg_dir"), type="character", default=NULL, 
               help="Directory containing DEG CSV files", metavar="character"),
   make_option(c("--output_dir"), type="character", default=NULL,
-              help="Output directory for ORA results", metavar="character")
+              help="Output directory for ORA results", metavar="character"),
+  make_option(c("--organism"), type="character", default=NULL,
+              help="rat, mouse or human (OrgDb, KEGG and Reactome annotation)", metavar="character")
 )
 
 opt <- parse_args(OptionParser(option_list=option_list))
+
+# Organism annotation: OrgDb package, KEGG code, Reactome name (--organism)
+ORGANISMS <- list(
+  rat   = list(orgdb = "org.Rn.eg.db", kegg = "rno", reactome = "rat"),
+  mouse = list(orgdb = "org.Mm.eg.db", kegg = "mmu", reactome = "mouse"),
+  human = list(orgdb = "org.Hs.eg.db", kegg = "hsa", reactome = "human")
+)
+if (is.null(opt$organism) || !(opt$organism %in% names(ORGANISMS))) {
+  stop("--organism must be one of: ", paste(names(ORGANISMS), collapse = ", "))
+}
+ORG <- ORGANISMS[[opt$organism]]
+library(ORG$orgdb, character.only = TRUE)
+orgdb <- get(ORG$orgdb)
+cat("Organism:", opt$organism, "(", ORG$orgdb, "/ KEGG", ORG$kegg, "/ Reactome", ORG$reactome, ")\n")
 
 if (is.null(opt$deg_dir) || is.null(opt$output_dir)) {
   stop("❌ Both --deg_dir and --output_dir must be specified")
@@ -50,7 +65,7 @@ try_step <- function(label, expr) {
 convert_to_entrez <- function(genes) {
   if (length(genes) == 0) return(character(0))
   suppressMessages({
-    bitr(genes, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = org.Rn.eg.db)
+    bitr(genes, fromType = "SYMBOL", toType = "ENTREZID", OrgDb = orgdb)
   }) %>%
     distinct(ENTREZID, .keep_all = TRUE) %>%
     pull(ENTREZID) %>%
@@ -67,7 +82,7 @@ run_enrichment <- function(gene_list, category = NULL, enrichment_type, output_f
   if (enrichment_type == "GO") {
     enrich_result <- enrichGO(
       gene          = gene_list,
-      OrgDb         = org.Rn.eg.db,
+      OrgDb         = orgdb,
       keyType       = "SYMBOL",
       ont           = category,
       pAdjustMethod = "BH",
@@ -77,7 +92,7 @@ run_enrichment <- function(gene_list, category = NULL, enrichment_type, output_f
   } else if (enrichment_type == "KEGG") {
     enrich_result <- enrichKEGG(
       gene          = gene_list,     # already Entrez IDs
-      organism      = "rno",
+      organism      = ORG$kegg,
       pAdjustMethod = "BH",
       pvalueCutoff  = 0.05
     )
@@ -85,7 +100,7 @@ run_enrichment <- function(gene_list, category = NULL, enrichment_type, output_f
   } else if (enrichment_type == "Reactome") {
     enrich_result <- enrichPathway(
       gene          = gene_list,     # already Entrez IDs
-      organism      = "rat",
+      organism      = ORG$reactome,
       pAdjustMethod = "BH",
       pvalueCutoff  = 0.05,
       readable      = TRUE

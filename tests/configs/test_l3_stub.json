@@ -1,4 +1,5 @@
 {
+  "organism": "rat",
   "ref_level": "l3",
   "single_cell_ref": "tests/fixtures/ref/test_ref.h5ad",
   "spatial_input": "tests/fixtures/spatial",

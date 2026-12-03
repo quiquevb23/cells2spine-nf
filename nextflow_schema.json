@@ -8,8 +8,13 @@
     "input_output": {
       "title": "Input / output",
       "type": "object",
-      "required": ["single_cell_ref", "spatial_input", "ref_label", "sample_metadata"],
+      "required": ["single_cell_ref", "spatial_input", "ref_label", "sample_metadata", "organism"],
       "properties": {
+        "organism": {
+          "type": "string",
+          "enum": ["rat", "mouse", "human"],
+          "description": "Species of the samples; sets the enrichment annotation (OrgDb, KEGG and Reactome)"
+        },
         "single_cell_ref": {
           "type": "string",
           "format": "file-path",

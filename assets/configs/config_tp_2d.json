@@ -1,4 +1,5 @@
 {
+  "organism": "mouse",
   "ref_level": "l3",
   "single_cell_ref": "/storage/gge/Quique/TabulaeParalytica/prepared/single_cell/tabulae_paralytica_ref.h5ad",
   "spatial_input": "/storage/gge/Quique/TabulaeParalytica/prepared/spatial",

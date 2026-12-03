@@ -7,7 +7,6 @@ if (file.exists("renv.lock") && requireNamespace("renv", quietly = TRUE)) {
 
 library(optparse)
 library(clusterProfiler)
-library(org.Rn.eg.db)
 library(dplyr)
 library(readr)
 library(stringr)
@@ -18,10 +17,26 @@ option_list <- list(
   make_option(c("--deg_dir"), type="character", default=NULL,
               help="Directory containing DEG CSV files", metavar="character"),
   make_option(c("--output_dir"), type="character", default=NULL,
-              help="Output directory for ORA results", metavar="character")
+              help="Output directory for ORA results", metavar="character"),
+  make_option(c("--organism"), type="character", default=NULL,
+              help="rat, mouse or human (OrgDb, KEGG and Reactome annotation)", metavar="character")
 )
 
 opt <- parse_args(OptionParser(option_list=option_list))
+
+# Organism annotation: OrgDb package, KEGG code, Reactome name (--organism)
+ORGANISMS <- list(
+  rat   = list(orgdb = "org.Rn.eg.db", kegg = "rno", reactome = "rat"),
+  mouse = list(orgdb = "org.Mm.eg.db", kegg = "mmu", reactome = "mouse"),
+  human = list(orgdb = "org.Hs.eg.db", kegg = "hsa", reactome = "human")
+)
+if (is.null(opt$organism) || !(opt$organism %in% names(ORGANISMS))) {
+  stop("--organism must be one of: ", paste(names(ORGANISMS), collapse = ", "))
+}
+ORG <- ORGANISMS[[opt$organism]]
+library(ORG$orgdb, character.only = TRUE)
+orgdb <- get(ORG$orgdb)
+cat("Organism:", opt$organism, "(", ORG$orgdb, "/ KEGG", ORG$kegg, "/ Reactome", ORG$reactome, ")\n")
 
 if (is.null(opt$deg_dir) || is.null(opt$output_dir)) {
   stop("❌ Both --deg_dir and --output_dir must be specified")
@@ -62,7 +77,7 @@ run_gsea_go <- function(ranked_genes, category, output_file) {
   set.seed(42)  # fgsea permutation seeds come from R's RNG: reproducible reruns
   gsea_result <- gseGO(
     geneList = ranked_genes,
-    OrgDb = org.Rn.eg.db,
+    OrgDb = orgdb,
     keyType = "SYMBOL",
     ont = category,
     nPerm = 3000,
@@ -84,7 +99,7 @@ prepare_entrez_ranking <- function(ranked_genes) {
   entrez_ids <- bitr(names(ranked_genes),
                      fromType = "SYMBOL",
                      toType = "ENTREZID",
-                     OrgDb = org.Rn.eg.db) %>%
+                     OrgDb = orgdb) %>%
                 distinct(ENTREZID, .keep_all = TRUE)
 
   # Merge ranking with Entrez IDs
@@ -105,7 +120,7 @@ run_gsea_kegg <- function(ranked_entrez, output_file) {
   set.seed(42)  # fgsea permutation seeds come from R's RNG: reproducible reruns
   gsea_result <- gseKEGG(
     geneList     = ranked_entrez,
-    organism     = "rno",
+    organism     = ORG$kegg,
     nPerm        = 3000,
     minGSSize    = 5,
     maxGSSize    = 1000,
@@ -114,7 +129,7 @@ run_gsea_kegg <- function(ranked_entrez, output_file) {
   )
 
   if (!is.null(gsea_result) && nrow(as.data.frame(gsea_result)) > 0) {
-    gsea_result <- setReadable(gsea_result, OrgDb = org.Rn.eg.db, keyType = "ENTREZID")
+    gsea_result <- setReadable(gsea_result, OrgDb = orgdb, keyType = "ENTREZID")
     write.csv(as.data.frame(gsea_result), output_file, row.names = FALSE)
 
   }
@@ -124,7 +139,7 @@ run_gsea_reactome <- function(ranked_entrez, output_file) {
   set.seed(42)  # fgsea permutation seeds come from R's RNG: reproducible reruns
   gsea_result <- gsePathway(
     geneList     = ranked_entrez,
-    organism     = "rat",
+    organism     = ORG$reactome,
     nPerm        = 3000,
     minGSSize    = 5,
     maxGSSize    = 1000,
@@ -133,7 +148,7 @@ run_gsea_reactome <- function(ranked_entrez, output_file) {
   )
 
   if (!is.null(gsea_result) && nrow(as.data.frame(gsea_result)) > 0) {
-    gsea_result <- setReadable(gsea_result, OrgDb = org.Rn.eg.db, keyType = "ENTREZID")
+    gsea_result <- setReadable(gsea_result, OrgDb = orgdb, keyType = "ENTREZID")
     write.csv(as.data.frame(gsea_result), output_file, row.names = FALSE)
   }
 }
