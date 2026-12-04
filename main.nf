@@ -32,7 +32,7 @@ params.spatial_input      = null
 params.spatial_h5ad_glob  = "*.h5ad"
 params.ref_label          = null
 params.organism           = null      // rat | mouse | human: enrichment annotation (OrgDb, KEGG, Reactome)
-params.ref_counts_layer   = "counts"  // where the sc reference raw counts are: layers[] name, "X" or "raw"
+// params.ref_counts_layer: default "counts" set in nextflow.config (modules read it); layers[] name, "X" or "raw"
 params.conditions         = null
 params.condition_order    = []      // ordering of conditions; without groups: [test, ref]
 params.cutoff_celltypes   = 0
