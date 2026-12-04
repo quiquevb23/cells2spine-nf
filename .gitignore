@@ -34,6 +34,9 @@ Nextflow_reports/
 *.csv
 # samplesheets are configuration, not data
 !assets/**/samplesheet*.csv
+# empty placeholder inputs for the CI stub runs (never read)
+!tests/fixtures/**/*.h5ad
+!tests/fixtures/**/*.csv
 data/
 test_data/**/*.h5ad   # test fixtures added back explicitly later, see Phase 4
 tmp/
