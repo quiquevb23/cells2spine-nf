@@ -28,7 +28,7 @@ for (cond in c("crush_7d", "crush_2m")) {
     tot  <- sapply(keep, function(s) rowSums(cnt[, meta$col[meta$sample == s], drop = FALSE]))
     rest <- tot - reg
     m <- cbind(reg, rest); colnames(m) <- c(paste0(keep, "_reg"), paste0(keep, "_rest"))
-    animal <- factor(rep(keep, 2)); isreg <- factor(rep(c("rest", "reg"), each = length(keep)),
+    animal <- factor(rep(keep, 2)); isreg <- factor(rep(c("reg", "rest"), each = length(keep)),
                                                     levels = c("rest", "reg"))
     y <- DGEList(m); k <- filterByExpr(y, group = isreg); y <- y[k, , keep.lib.sizes = FALSE]
     y <- calcNormFactors(y)
