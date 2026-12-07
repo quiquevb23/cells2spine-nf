@@ -176,6 +176,21 @@
           "default": true,
           "description": "Per-contrast CSIDE / DEG_AREA / CT_GENE_EXPR / COMPARE"
         },
+        "run_spatial_qc": {
+          "type": "boolean",
+          "default": true,
+          "description": "Spot QC report + plots (report only, never filters)"
+        },
+        "qc_low_umi": {
+          "type": "number",
+          "default": 1000,
+          "description": "QC report: spots below this UMI count are counted as low-count"
+        },
+        "qc_min_counts":   { "type": ["number", "null"], "description": "Optional filter (samplesheet input): minimum UMI per spot" },
+        "qc_max_counts":   { "type": ["number", "null"], "description": "Optional filter (samplesheet input): maximum UMI per spot" },
+        "qc_min_genes":    { "type": ["number", "null"], "description": "Optional filter (samplesheet input): minimum detected genes per spot" },
+        "qc_max_pct_mito": { "type": ["number", "null"], "description": "Optional filter (samplesheet input): maximum % mitochondrial UMIs" },
+        "qc_mad":          { "type": ["number", "null"], "description": "Optional filter (samplesheet input): drop spots N MADs below median UMI/genes or above median % mito, per area class" },
         "run_timecourse": {
           "type": "boolean",
           "default": true,

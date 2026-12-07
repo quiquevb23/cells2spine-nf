@@ -20,11 +20,19 @@ process PREPARE_SPATIAL {
     script:
     def src   = spaceranger ? "--spaceranger_dir ${spaceranger}" : "--h5ad ${h5ad}"
     def delin = delineation ? "--delineation ${delineation}" : (obs_key ? "--obs_key ${obs_key}" : "")
+    def qc = [
+        params.qc_min_counts   != null ? "--min_counts ${params.qc_min_counts}"     : "",
+        params.qc_max_counts   != null ? "--max_counts ${params.qc_max_counts}"     : "",
+        params.qc_min_genes    != null ? "--min_genes ${params.qc_min_genes}"       : "",
+        params.qc_max_pct_mito != null ? "--max_pct_mito ${params.qc_max_pct_mito}" : "",
+        params.qc_mad          != null ? "--mad ${params.qc_mad}"                   : ""
+    ].findAll { it }.join(' ')
     """
     python3 /usr/local/bin/prepare_spatial.py \
         --sample ${sample} \
         ${src} \
         ${delin} \
+        ${qc} \
         --out_dir .
     """
 
