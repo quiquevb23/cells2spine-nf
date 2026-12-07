@@ -32,7 +32,7 @@
     "Vascular_endothelial_cells",
     "Vascular_leptomeningeal_cells"
   ],
-  "reference_by": "condition",
+  "reference_by": "pooled",
   "baseline_group": "uninjured",
   "group_order": ["crush"],
   "masigpro": {
