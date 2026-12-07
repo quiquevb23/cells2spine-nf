@@ -72,9 +72,10 @@ def draw(ax, xy, vals, img, norm, cmap="viridis", title=""):
     r = 0.5 * np.median(cKDTree(xy).query(xy, k=2)[0][:, 1])
     pc = PatchCollection([Circle(p, r) for p in xy], cmap=cmap, norm=norm, linewidths=0)
     pc.set_array(np.asarray(vals)); ax.add_collection(pc)
-    if img is None:
-        ax.set_xlim(xy[:, 0].min() - 2 * r, xy[:, 0].max() + 2 * r)
-        ax.set_ylim(xy[:, 1].max() + 2 * r, xy[:, 1].min() - 2 * r)
+    # crop to the spots (the H&E can show the whole capture area with several sections)
+    m = 6 * r
+    ax.set_xlim(xy[:, 0].min() - m, xy[:, 0].max() + m)
+    ax.set_ylim(xy[:, 1].max() + m, xy[:, 1].min() - m)
     ax.set_aspect("equal"); ax.axis("off"); ax.set_title(title, fontsize=8)
     return pc
 
@@ -136,6 +137,9 @@ def main():
         fig, axs = plt.subplots(1, 5, figsize=(20, 4))
         if img is not None:
             axs[0].imshow(img); axs[0].axis("off"); axs[0].set_title(f"{sample} H&E", fontsize=8)
+            r0 = 0.5 * np.median(cKDTree(xy).query(xy, k=2)[0][:, 1])
+            axs[0].set_xlim(xy[:, 0].min() - 6 * r0, xy[:, 0].max() + 6 * r0)
+            axs[0].set_ylim(xy[:, 1].max() + 6 * r0, xy[:, 1].min() - 6 * r0)
         else:
             axs[0].axis("off"); axs[0].set_title("no image", fontsize=8)
         for ax, v, n, t in ((axs[1], d.umi, nu, "UMI"), (axs[2], d.genes, ng, "genes"),
