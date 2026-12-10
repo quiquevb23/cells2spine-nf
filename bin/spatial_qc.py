@@ -211,15 +211,15 @@ def main():
             patch.set_facecolor(c); patch.set_alpha(0.7)
         for med in bp["medians"]:
             med.set_color("black")
-        ax.set_xticks(range(1, n + 1)); ax.set_xticklabels(order, rotation=90, fontsize=6); ax.set_title(t)
+        ax.set_xticks(range(1, n + 1)); ax.set_xticklabels(order, rotation=90, fontsize=8); ax.set_title(t)
         separators(ax, lambda i: i + 1)
     axs[3].bar(range(n), ps.pct_low_umi, color=colors); axs[3].set_xticks(range(n))
-    axs[3].set_xticklabels(order, rotation=90, fontsize=6)
+    axs[3].set_xticklabels(order, rotation=90, fontsize=8)
     axs[3].set_title(f"% spots UMI < {a.low_umi:g}")
     separators(axs[3], lambda i: i)
     if cond_levels:
         from matplotlib.patches import Patch
-        axs[3].legend(handles=[Patch(color=cmap_cond[c], label=c) for c in cond_levels], fontsize=7, frameon=False)
+        axs[3].legend(handles=[Patch(color=cmap_cond[c], label=c) for c in cond_levels], fontsize=9, frameon=False)
     fig.tight_layout(); fig.savefig(os.path.join(plots, "summary_per_sample.png"), dpi=110); plt.close(fig)
 
     if spots["area"].nunique() > 1:
@@ -228,18 +228,24 @@ def main():
         im = ax.imshow(piv.values, aspect="auto", cmap="viridis")
         ax.set_xticks(range(piv.shape[1])); ax.set_xticklabels(piv.columns, rotation=45, ha="right")
         ax.set_yticks(range(piv.shape[0]))
-        ax.set_yticklabels([f"{s_}  [{cond_of[s_]}]" if cond_of.get(s_) else s_ for s_ in piv.index], fontsize=6)
+        ax.set_yticklabels([f"{s_}  [{cond_of[s_]}]" if cond_of.get(s_) else s_ for s_ in piv.index], fontsize=8)
+        for i in range(1, len(piv.index)):
+            if cond_of.get(piv.index[i], "") != cond_of.get(piv.index[i - 1], ""):
+                ax.axhline(i - 0.5, color="white", lw=2)
         fig.colorbar(im, label="median UMI"); fig.tight_layout()
         fig.savefig(os.path.join(plots, "umi_per_area_heatmap.png"), dpi=110); plt.close(fig)
     if {"gm", "wm"} <= set(spots["matter"]):
         fig, ax = plt.subplots(figsize=(max(8, n * 0.4), 4))
-        for k, (m, c) in enumerate((("gm", "tab:blue"), ("wm", "tab:orange"))):
+        for k, (m, c) in enumerate((("gm", "0.15"), ("wm", "0.6"))):
             ax.boxplot([spots.loc[(spots["sample"] == s_) & (spots.matter == m), "umi"] for s_ in order],
                        positions=np.arange(n) * 3 + k, widths=0.8, showfliers=False,
                        boxprops=dict(color=c), medianprops=dict(color=c))
-        ax.set_xticks(np.arange(n) * 3 + 0.5); ax.set_xticklabels(order, rotation=90, fontsize=6)
+        ax.set_xticks(np.arange(n) * 3 + 0.5); ax.set_xticklabels(order, rotation=90, fontsize=8)
         separators(ax, lambda i: i * 3 + 0.5)
-        ax.set_title("UMI per spot: grey matter (blue) vs white matter (orange)"); fig.tight_layout()
+        from matplotlib.lines import Line2D
+        ax.legend(handles=[Line2D([0], [0], color="0.15", lw=2, label="grey matter"),
+                           Line2D([0], [0], color="0.6", lw=2, label="white matter")], fontsize=9, frameon=False)
+        ax.set_title("UMI per spot: grey vs white matter"); fig.tight_layout()
         fig.savefig(os.path.join(plots, "umi_by_matter.png"), dpi=110); plt.close(fig)
     print(f"[OK] report in {a.out_dir}")
 
