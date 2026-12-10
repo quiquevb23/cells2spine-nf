@@ -7,10 +7,11 @@
 process SPATIAL_QC {
     label 'process_low'
     container params.container_cell2loc
-    publishDir "${params.outdir}/spatial_qc", mode: 'copy'
+    publishDir "${params.outdir}", mode: 'copy'   // the output dir is already named spatial_qc
 
     input:
     path spatial_dirs, stageAs: 'spatial_input/*'
+    path design                // sample,condition,time,group (orders and colours the summary plots)
 
     output:
     path "spatial_qc", emit: report
@@ -20,6 +21,7 @@ process SPATIAL_QC {
     python3 /usr/local/bin/spatial_qc.py \
         --spatial_dirs spatial_input/* \
         --out_dir spatial_qc \
+        --design ${design} \
         --low_umi ${params.qc_low_umi}
     """
 

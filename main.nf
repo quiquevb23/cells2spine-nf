@@ -206,7 +206,7 @@ workflow {
 
     // Spot QC report + plots (side branch: nothing downstream reads it)
     if (params.run_spatial_qc) {
-        SPATIAL_QC(spatialDirsCh)
+        SPATIAL_QC(spatialDirsCh, Channel.value(writeMetadataCsv(meta)))
     }
 
     // ------------------------------------------------------------------

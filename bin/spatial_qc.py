@@ -14,6 +14,10 @@ Output (--out_dir):
   plots/<sample>_qc.png        H&E | UMI | genes | %mito | low-count spots
   plots/grid_{umi,genes,pct_mt,low_umi}.png   all samples on shared colour scales
   plots/summary_per_sample.png, plots/umi_per_area_heatmap.png, plots/umi_by_matter.png (if areas)
+
+Optional: --design CSV (columns sample, condition; extra columns ignored) orders the samples by
+condition and colours them in the summary plots; --strip_suffix removes a suffix from the sample
+names (e.g. _manual_delineation when the h5ad files are named <sample>_manual_delineation.h5ad).
 """
 import argparse, glob, os, re, sys
 import numpy as np, pandas as pd, scanpy as sc
@@ -47,9 +51,10 @@ def spot_metrics(ad):
             pd.Series(100 * mtc / np.maximum(umi, 1), ad.obs_names))
 
 
-def load(path):
+def load(path, strip_suffix=""):
     ad = sc.read_h5ad(path)
-    sample = os.path.basename(path)[:-5]
+    raw = os.path.basename(path)[:-5]
+    sample = raw[:-len(strip_suffix)] if strip_suffix and raw.endswith(strip_suffix) else raw
     umi, genes, mt = spot_metrics(ad)
     df = pd.DataFrame({"sample": sample, "barcode": ad.obs_names, "umi": umi.values,
                        "genes": genes.values, "pct_mt": mt.values})
@@ -58,8 +63,8 @@ def load(path):
     xy = np.asarray(ad.obsm["spatial"], float)
     img, scale = None, 1.0
     lib = ad.uns.get("spatial", {})
-    if sample in lib or len(lib) == 1:
-        d = lib[sample] if sample in lib else next(iter(lib.values()))
+    if raw in lib or len(lib) == 1:
+        d = lib[raw] if raw in lib else next(iter(lib.values()))
         if "images" in d and "lowres" in d["images"]:
             img = d["images"]["lowres"]
             scale = d.get("scalefactors", {}).get("tissue_lowres_scalef", 1.0)
@@ -90,14 +95,35 @@ def main():
     p.add_argument("--flag_low_fraction", type=float, default=0.2,
                    help="flag a sample with more than this fraction of low spots")
     p.add_argument("--mad", type=float, default=3.0, help="MAD multiplier for the threshold table")
+    p.add_argument("--design", default=None,
+                   help="CSV with columns sample, condition: orders and colours the samples by condition")
+    p.add_argument("--strip_suffix", default="", help="suffix removed from the sample names (e.g. _manual_delineation)")
     a = p.parse_args()
     plots = os.path.join(a.out_dir, "plots"); os.makedirs(plots, exist_ok=True)
 
     paths = sorted(f for d in a.spatial_dirs for f in glob.glob(os.path.join(d, "outs", "matrices", "*.h5ad")))
     if not paths:
         raise SystemExit(f"no h5ad found under {a.spatial_dirs}")
-    items = [load(f) for f in paths]
+    items = [load(f, a.strip_suffix) for f in paths]
+
+    # ---- optional design: sample order and condition per sample
+    cond_of, cond_levels, rank = {}, [], {}
+    if a.design:
+        des = pd.read_csv(a.design, dtype=str)
+        if not {"sample", "condition"} <= set(des.columns):
+            raise SystemExit(f"--design needs columns sample and condition, got {list(des.columns)}")
+        cond_of = dict(zip(des["sample"], des["condition"]))
+        cond_levels = list(dict.fromkeys(des["condition"]))
+        rank = {s: i for i, s in enumerate(des["sample"])}
+        missing = [s for s in des["sample"] if s not in {i[0] for i in items}]
+        if missing:
+            print(f"[QC] warning: design samples without an h5ad: {', '.join(missing)}", file=sys.stderr)
+    items.sort(key=lambda it: (rank.get(it[0], len(rank)), it[0]))
+    palette = plt.cm.tab10
+    cmap_cond = {c: palette(i % 10) for i, c in enumerate(cond_levels)}
+
     spots = pd.concat([d for _, d, _, _ in items], ignore_index=True)
+    spots["condition"] = spots["sample"].map(cond_of).fillna("")
     spots["low_umi"] = spots["umi"] < a.low_umi
     spots.to_csv(os.path.join(a.out_dir, "qc_spots.csv.gz"), index=False)
 
@@ -106,9 +132,16 @@ def main():
         return pd.Series({"n_spots": len(g), "median_umi": g.umi.median(), "median_genes": g.genes.median(),
                           "median_pct_mt": g.pct_mt.median(), "n_low_umi": int(g.low_umi.sum()),
                           "pct_low_umi": 100 * g.low_umi.mean()})
+    order = [it[0] for it in items]
     per_area = spots.groupby(["sample", "area"]).apply(agg, include_groups=False).reset_index()
+    per_area["_r"] = per_area["sample"].map({s_: i for i, s_ in enumerate(order)})
+    per_area = per_area.sort_values(["_r", "area"]).drop(columns="_r").reset_index(drop=True)
+    per_area.insert(1, "condition", per_area["sample"].map(cond_of).fillna(""))
     per_area.to_csv(os.path.join(a.out_dir, "qc_per_sample_area.csv"), index=False)
     ps = spots.groupby("sample").apply(agg, include_groups=False).reset_index()
+    ps["_r"] = ps["sample"].map({s_: i for i, s_ in enumerate(order)})
+    ps = ps.sort_values("_r").drop(columns="_r").reset_index(drop=True)
+    ps.insert(1, "condition", ps["sample"].map(cond_of).fillna(""))
     ref = ps["median_umi"].median()
     ps["flag"] = ""
     ps.loc[ps.median_umi < a.flag_depth_fraction * ref, "flag"] += "LOW_DEPTH;"
@@ -160,31 +193,52 @@ def main():
             draw(ax, xy, v, img, norm, cmap, sample)
         fig.tight_layout(); fig.savefig(os.path.join(plots, f"grid_{name}.png"), dpi=100); plt.close(fig)
 
-    # ---- summaries
-    fig, axs = plt.subplots(1, 4, figsize=(18, 4)); order = list(ps["sample"])
+    # ---- summaries (samples in design order, boxes/bars coloured by condition)
+    colors = [cmap_cond.get(cond_of.get(s_, ""), "0.6") for s_ in order]
+
+    def separators(ax, pos):
+        """dashed line between blocks of samples with a different condition"""
+        for i in range(1, n):
+            if cond_of.get(order[i], "") != cond_of.get(order[i - 1], ""):
+                ax.axvline((pos(i) + pos(i - 1)) / 2, color="0.7", lw=0.8, ls="--")
+
+    fig, axs = plt.subplots(1, 4, figsize=(18, 4))
     for ax, col, t in ((axs[0], "umi", "UMI per spot"), (axs[1], "genes", "genes per spot"),
                        (axs[2], "pct_mt", "% mito")):
-        ax.boxplot([spots.loc[spots["sample"] == s, col] for s in order], showfliers=False)
+        bp = ax.boxplot([spots.loc[spots["sample"] == s_, col] for s_ in order], showfliers=False,
+                        patch_artist=True)
+        for patch, c in zip(bp["boxes"], colors):
+            patch.set_facecolor(c); patch.set_alpha(0.7)
+        for med in bp["medians"]:
+            med.set_color("black")
         ax.set_xticks(range(1, n + 1)); ax.set_xticklabels(order, rotation=90, fontsize=6); ax.set_title(t)
-    axs[3].bar(range(n), ps.pct_low_umi); axs[3].set_xticks(range(n)); axs[3].set_xticklabels(order, rotation=90, fontsize=6)
+        separators(ax, lambda i: i + 1)
+    axs[3].bar(range(n), ps.pct_low_umi, color=colors); axs[3].set_xticks(range(n))
+    axs[3].set_xticklabels(order, rotation=90, fontsize=6)
     axs[3].set_title(f"% spots UMI < {a.low_umi:g}")
+    separators(axs[3], lambda i: i)
+    if cond_levels:
+        from matplotlib.patches import Patch
+        axs[3].legend(handles=[Patch(color=cmap_cond[c], label=c) for c in cond_levels], fontsize=7, frameon=False)
     fig.tight_layout(); fig.savefig(os.path.join(plots, "summary_per_sample.png"), dpi=110); plt.close(fig)
 
     if spots["area"].nunique() > 1:
-        piv = per_area.pivot(index="sample", columns="area", values="median_umi")
+        piv = per_area.pivot(index="sample", columns="area", values="median_umi").reindex(order)
         fig, ax = plt.subplots(figsize=(1.0 * piv.shape[1] + 3, 0.3 * piv.shape[0] + 2))
         im = ax.imshow(piv.values, aspect="auto", cmap="viridis")
         ax.set_xticks(range(piv.shape[1])); ax.set_xticklabels(piv.columns, rotation=45, ha="right")
-        ax.set_yticks(range(piv.shape[0])); ax.set_yticklabels(piv.index, fontsize=6)
+        ax.set_yticks(range(piv.shape[0]))
+        ax.set_yticklabels([f"{s_}  [{cond_of[s_]}]" if cond_of.get(s_) else s_ for s_ in piv.index], fontsize=6)
         fig.colorbar(im, label="median UMI"); fig.tight_layout()
         fig.savefig(os.path.join(plots, "umi_per_area_heatmap.png"), dpi=110); plt.close(fig)
     if {"gm", "wm"} <= set(spots["matter"]):
         fig, ax = plt.subplots(figsize=(max(8, n * 0.4), 4))
         for k, (m, c) in enumerate((("gm", "tab:blue"), ("wm", "tab:orange"))):
-            ax.boxplot([spots.loc[(spots["sample"] == s) & (spots.matter == m), "umi"] for s in order],
+            ax.boxplot([spots.loc[(spots["sample"] == s_) & (spots.matter == m), "umi"] for s_ in order],
                        positions=np.arange(n) * 3 + k, widths=0.8, showfliers=False,
                        boxprops=dict(color=c), medianprops=dict(color=c))
         ax.set_xticks(np.arange(n) * 3 + 0.5); ax.set_xticklabels(order, rotation=90, fontsize=6)
+        separators(ax, lambda i: i * 3 + 0.5)
         ax.set_title("UMI per spot: grey matter (blue) vs white matter (orange)"); fig.tight_layout()
         fig.savefig(os.path.join(plots, "umi_by_matter.png"), dpi=110); plt.close(fig)
     print(f"[OK] report in {a.out_dir}")
