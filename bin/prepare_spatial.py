@@ -15,6 +15,16 @@ Optional regions:
                      obs['manual_delineation']. Ignored when --delineation is given.
 Without either, all tissue spots are kept and analysed as whole tissue.
 
+Optional spot QC filter (all off by default; the SPATIAL_QC report shows what each would remove):
+  --min_counts / --max_counts   keep spots with total UMI inside [min, max]
+  --min_genes                   keep spots with at least this many detected genes
+  --max_pct_mito                keep spots with at most this % mitochondrial UMIs (genes named mt-*)
+  --mad N                       drop spots more than N MADs below the median log UMI / log genes, or
+                                N MADs above the median % mito, computed per area class (gm / wm
+                                for areas ending _gm / _wm, otherwise all spots together)
+The QC metrics are computed on the full gene set and stored in obs (total_counts,
+n_genes_by_counts, pct_counts_mt); removed spots per criterion go to <sample>/qc_filter_summary.tsv.
+
 Output: X = layers['counts'] = raw integer counts, obsm['spatial'] (full-res pixels),
 uns['spatial'][<sample>] (images + scalefactors) when available.
 """
@@ -40,8 +50,52 @@ def parse_args():
     src.add_argument("--h5ad")
     p.add_argument("--delineation", default=None)
     p.add_argument("--obs_key", default=None)
+    p.add_argument("--min_counts", type=float, default=None)
+    p.add_argument("--max_counts", type=float, default=None)
+    p.add_argument("--min_genes", type=float, default=None)
+    p.add_argument("--max_pct_mito", type=float, default=None)
+    p.add_argument("--mad", type=float, default=None)
     p.add_argument("--out_dir", default=".")
     return p.parse_args()
+
+
+def qc_filter(ad, a):
+    """Compute spot QC metrics (stored in obs) and apply the optional filters. Returns (ad, summary rows)."""
+    X = ad.layers["counts"]
+    umi = np.asarray(X.sum(1)).ravel().astype(float)
+    genes = np.asarray((X > 0).sum(1)).ravel().astype(float)
+    mt = ad.var_names.str.lower().str.startswith("mt-")
+    mtc = np.asarray(X[:, np.where(mt)[0]].sum(1)).ravel() if mt.any() else np.zeros(ad.n_obs)
+    ad.obs["total_counts"], ad.obs["n_genes_by_counts"] = umi, genes
+    ad.obs["pct_counts_mt"] = 100 * mtc / np.maximum(umi, 1)
+    fail = {}
+    if a.min_counts is not None: fail[f"umi<{a.min_counts:g}"] = umi < a.min_counts
+    if a.max_counts is not None: fail[f"umi>{a.max_counts:g}"] = umi > a.max_counts
+    if a.min_genes is not None: fail[f"genes<{a.min_genes:g}"] = genes < a.min_genes
+    if a.max_pct_mito is not None: fail[f"pct_mt>{a.max_pct_mito:g}"] = ad.obs["pct_counts_mt"].values > a.max_pct_mito
+    if a.mad is not None:
+        areas = ad.obs[AREA_KEY].astype(str) if AREA_KEY in ad.obs else pd.Series("all", index=ad.obs_names)
+        cls = areas.str.lower().map(lambda s: "gm" if s.endswith("_gm") else "wm" if s.endswith("_wm") else "all").values
+        low_u, low_g, hi_m = np.zeros(ad.n_obs, bool), np.zeros(ad.n_obs, bool), np.zeros(ad.n_obs, bool)
+        for c in np.unique(cls):
+            m = cls == c
+            for v, out, sign in ((np.log10(np.clip(umi, 1, None)), low_u, -1), (np.log10(np.clip(genes, 1, None)), low_g, -1),
+                                 (ad.obs["pct_counts_mt"].values, hi_m, 1)):
+                med = np.median(v[m]); mad = 1.4826 * np.median(np.abs(v[m] - med))
+                out[m] = (v[m] > med + a.mad * mad) if sign > 0 else (v[m] < med - a.mad * mad)
+        fail[f"mad{a.mad:g}_umi"], fail[f"mad{a.mad:g}_genes"], fail[f"mad{a.mad:g}_mito"] = low_u, low_g, hi_m
+    if not fail:
+        return ad, []
+    any_fail = np.zeros(ad.n_obs, bool)
+    rows = [{"sample": a.sample, "criterion": "spots_before", "n_removed": 0, "n_spots": ad.n_obs}]
+    for k, v in fail.items():
+        rows.append({"sample": a.sample, "criterion": k, "n_removed": int(v.sum()), "n_spots": ad.n_obs})
+        any_fail |= v
+    ad = ad[~any_fail].copy()
+    rows.append({"sample": a.sample, "criterion": "removed_any", "n_removed": int(any_fail.sum()), "n_spots": ad.n_obs})
+    if ad.n_obs == 0:
+        raise SystemExit(f"{a.sample}: the QC filter removed every spot")
+    return ad, rows
 
 
 def read_spaceranger(outs, sample):
@@ -139,6 +193,10 @@ def main():
     else:
         print(f"{a.sample}: no delineation, whole tissue ({ad.n_obs} spots)")
 
+    ad, qc_rows = qc_filter(ad, a)
+    if qc_rows:
+        print(f"{a.sample}: QC filter removed {qc_rows[-1]['n_removed']} of {qc_rows[0]['n_spots']} spots "
+              f"({ {r['criterion']: r['n_removed'] for r in qc_rows[1:-1]} })")
     ad.obs["sample"] = a.sample
     for c in ad.obs.columns:                      # h5ad cannot store mixed object columns
         if ad.obs[c].dtype == object:
@@ -146,6 +204,8 @@ def main():
     out = os.path.join(a.out_dir, a.sample, "outs", "matrices")
     os.makedirs(out, exist_ok=True)
     ad.write_h5ad(os.path.join(out, f"{a.sample}.h5ad"))
+    if qc_rows:
+        pd.DataFrame(qc_rows).to_csv(os.path.join(a.out_dir, a.sample, "qc_filter_summary.tsv"), sep="	", index=False)
     print(f"[OK] {a.sample}: {ad.n_obs} spots x {ad.n_vars} genes -> {out}/{a.sample}.h5ad")
 
 

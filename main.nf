@@ -5,6 +5,7 @@ nextflow.enable.dsl = 2
 // Module imports
 // ---------------------------------------------------------------------------
 include { PREPARE_SPATIAL          } from './modules/prepare_spatial'
+include { SPATIAL_QC               } from './modules/spatial_qc'
 include { EXTRACT_SPATIAL_INPUTS   } from './modules/extract_spatial_inputs'
 include { CELL2LOC_REFERENCE       } from './modules/cell2loc_owndata'
 include { CELL2LOC_MAP             } from './modules/cell2loc_owndata'
@@ -48,6 +49,7 @@ params.contrasts          = []      // [[test, ref], ...]; empty → derived fro
 params.reference_by       = 'group' // deconvolution references: group | condition | pooled
 params.reference_conditions = [:]   // optional override {reference name: [sc obs 'condition' labels]}
 params.run_pairwise       = true    // per-contrast CSIDE / DEG_AREA / CT_GENE_EXPR / COMPARE
+params.run_spatial_qc      = true    // spot QC report + plots (report only, never filters)
 params.run_timecourse     = true    // maSigPro (needs >= 3 timepoints and a group per sample)
 params.gene_list          = null    // legacy single gene list for maSigPro expression
 params.masigpro           = [:]     // {areas, gene_lists, degree, Q, alfa, rsq, k, spot_min, ct_min, pseudocount}
@@ -200,6 +202,11 @@ workflow {
         spatialDirsCh = PREPARE_SPATIAL.out.sample_dir.collect()
     } else {
         spatialDirsCh = Channel.value(samples.collect { s -> file("${params.spatial_input}/${s}", checkIfExists: true) })
+    }
+
+    // Spot QC report + plots (side branch: nothing downstream reads it)
+    if (params.run_spatial_qc) {
+        SPATIAL_QC(spatialDirsCh, Channel.value(writeMetadataCsv(meta)))
     }
 
     // ------------------------------------------------------------------
