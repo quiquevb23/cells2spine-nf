@@ -5,7 +5,6 @@
   "input": "assets/datasets/tabulae_paralytica/samplesheet_tp_2d.csv",
   "ref_label": "celltype_l3",
   "ref_counts_layer": "X",
-  "conditions": "uninjured,crush_7d,crush_2m",
   "condition_order": ["uninjured", "crush_7d", "crush_2m"],
   "cutoff_celltypes": 0,
   "areas": [],
