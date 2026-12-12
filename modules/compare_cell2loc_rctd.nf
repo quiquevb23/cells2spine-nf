@@ -13,8 +13,10 @@ process COMPARE_CELL2LOC_RCTD {
           path(cside_degs),     // "CSIDE" dir from CSIDE (for DEGs)
           path(cell2loc_degs),  // "CT_Gene_expr" dir from CT_GENE_EXPR_PERCELLTYPE
           path(cell2loc_map, stageAs: 'cell2location_map'),  // CT_GENE_EXPR_PERCELLTYPE's cell2location_map (per-sample dirs + gene_expr_ct_mean)
-          path(cell2loc_fe)     // "FunctionalEnrichment" dir from CT_GENE_EXPR_ENRICHMENT
+          path(cell2loc_fe),    // "FunctionalEnrichment" dir from CT_GENE_EXPR_ENRICHMENT
+          path(cside_fe, stageAs: 'cside_fe/*')  // "FunctionalEnrichment" dir from CSIDE_ENRICHMENT (CSIDE side)
     val  ref_level
+    val  sccoda_reference // scCODA reference cell type; '' = automatic
     path delineation_dir  // "delineation" directory from EXTRACT_SPATIAL_INPUTS, or []
     val  areas            // params.areas list, or [] for whole-sample
 
@@ -32,6 +34,8 @@ process COMPARE_CELL2LOC_RCTD {
     // When areas is empty/null we use WHOLE_SAMPLE sentinel so compare scripts
     // apply their whole-sample fallback (no area subdirectory).
     def area_list = areas ? areas : ["WHOLE_SAMPLE"]
+    // scCODA reference cell type: empty -> chosen automatically inside the script
+    def ref_ct_arg = sccoda_reference ? "--ref_celltype ${sccoda_reference}" : ""
     // scCODA differential abundance is per area, so it needs the delineation CSVs
     def da_cmd = delineation_dir ?
         """
@@ -42,6 +46,7 @@ process COMPARE_CELL2LOC_RCTD {
             --samples         ${samples.join(' ')} \\
             --conditions_map  ${conditions_map.join(' ')} \\
             --condition_order ${condition_order.join(' ')} \\
+            ${ref_ct_arg} \\
             --out_dir         DA
         """ : "echo 'No delineation configured: skipping differential abundance'"
     """
@@ -66,12 +71,10 @@ process COMPARE_CELL2LOC_RCTD {
             --rctd_dir     ${cside_degs} \\
             --output_dir   DEGs/\$AREA
 
-        # NOTE: no enrichment is run on CSIDE DEGs yet, so the CSIDE side is
-        # missing and compare_FE.py only warns ("Missing CSIDE FE dir").
         python3 /usr/local/bin/compare_FE.py \\
             --area         \$AREA \\
             --cell2loc_dir ${cell2loc_fe} \\
-            --rctd_dir     ${cside_degs}/FunctionalEnrichment \\
+            --rctd_dir     cside_fe/FunctionalEnrichment \\
             --output_dir   FEs/\$AREA
     done
 

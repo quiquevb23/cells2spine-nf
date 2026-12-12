@@ -77,7 +77,7 @@
           "type": "array",
           "items": { "type": "string" },
           "default": [],
-          "description": "Cell types analysed downstream (per-cell-type expression)"
+          "description": "Cell types analysed in the per-cell-type expression step. Empty = all cell types of the reference (after masking)"
         },
         "cutoff_celltypes": {
           "type": "number",
@@ -191,6 +191,8 @@
         "qc_min_genes":    { "type": ["number", "null"], "description": "Optional filter (samplesheet input): minimum detected genes per spot" },
         "qc_max_pct_mito": { "type": ["number", "null"], "description": "Optional filter (samplesheet input): maximum % mitochondrial UMIs" },
         "qc_mad":          { "type": ["number", "null"], "description": "Optional filter (samplesheet input): drop spots N MADs below median UMI/genes or above median % mito, per area class" },
+        "sccoda_reference": { "type": ["string", "null"], "description": "Reference cell type for scCODA differential abundance. Empty/null = chosen automatically: the most abundant cell type present in every sample" },
+        "deg_bcv": { "type": ["number", "null"], "default": 0.4, "description": "Area DEGs (edgeR): biological coefficient of variation used when a condition has no replicates (p-values are then only indicative). null = skip areas without replicates" },
         "run_timecourse": {
           "type": "boolean",
           "default": true,

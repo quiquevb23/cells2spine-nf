@@ -37,6 +37,8 @@ def parse_args():
     parser.add_argument("--samples", nargs="+", required=True)
     parser.add_argument("--bcv", type=float, default=0.4,
                         help="Fixed biological CV used when a condition has no replicates")
+    parser.add_argument("--no_fixed_bcv", action="store_true",
+                        help="Do not fall back to a fixed BCV: skip areas where a condition has no replicates")
     parser.add_argument("--conditions_map", nargs="+", required=True)
     parser.add_argument("--condition_order", nargs=2, required=True,
         help="Condition contrast order: test first, reference second"
@@ -198,7 +200,13 @@ def do_DEA(combined_adata, area_output_dir, area):
     if min_reps >= 2:
         dge = edgeR.estimateDisp(dge)
         de = edgeR.exactTest(dge)
+        dispersion_source = "estimated"
+    elif args.no_fixed_bcv:
+        print(f"[WARN] Area {area}: no replication within a condition and the fixed-BCV fallback "
+              f"is off (deg_bcv = null): skipping this area.")
+        return
     else:
+        dispersion_source = f"fixed_bcv_{args.bcv}"
         print(f"[WARN] Area {area}: no replication within a condition; "
               f"using fixed BCV={args.bcv} (dispersion={args.bcv ** 2:.3f}). "
               f"p-values are indicative only.")
@@ -218,6 +226,8 @@ def do_DEA(combined_adata, area_output_dir, area):
         rename_map["FDR"] = "adj.P.Val"
 
     results_df.rename(columns=rename_map, inplace=True)
+    # 'fixed_bcv_*' means the dispersion was NOT estimated (no replicates): p-values are indicative only
+    results_df["dispersion_source"] = dispersion_source
 
     area_output_dir.mkdir(exist_ok=True)
     results_df.to_csv(area_output_dir / f"DEA_{area}_pseudobulk.csv", index=False)

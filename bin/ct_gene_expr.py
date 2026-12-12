@@ -33,7 +33,8 @@ def parse_args():
     )
     parser.add_argument(
         "--celltypes", type=str, nargs="+", required=True,
-        help="List of cell types to process."
+        help="Cell types to process, or the single word ALL for every cell type that has "
+             "per-cell-type expression files for the sample (the reference's cell types after masking)."
     )
     parser.add_argument(
         "--conditions_map", type=str, nargs="+", required=True,
@@ -465,7 +466,18 @@ def main():
             print(f"[WARN] No weights file found for {sample}.")
             df_weights = None
 
-        for ct in celltypes:
+        if [c.upper() for c in celltypes] == ["ALL"]:
+            gdir = os.path.join(run_name, "cell2location_map", sample, "gene_expr_ct")
+            pre, suf = f"{sample}_", "_gene_expr.csv"
+            sample_celltypes = sorted(
+                f[len(pre):-len(suf)] for f in os.listdir(gdir)
+                if f.startswith(pre) and f.endswith(suf)
+            ) if os.path.isdir(gdir) else []
+            print(f"[{sample}] celltypes = ALL -> {len(sample_celltypes)} cell types found")
+        else:
+            sample_celltypes = celltypes
+
+        for ct in sample_celltypes:
             expr_path = os.path.join(
                 run_name, "cell2location_map", sample, "gene_expr_ct",
                 f"{sample}_{ct}_gene_expr.csv"

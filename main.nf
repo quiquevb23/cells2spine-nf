@@ -10,6 +10,7 @@ include { EXTRACT_SPATIAL_INPUTS   } from './modules/extract_spatial_inputs'
 include { CELL2LOC_REFERENCE       } from './modules/cell2loc_owndata'
 include { CELL2LOC_MAP             } from './modules/cell2loc_owndata'
 include { CSIDE                    } from './modules/cside'
+include { CSIDE_ENRICHMENT         } from './modules/cside_enrichment'
 include { CT_GENE_EXPR_PERCELLTYPE } from './modules/ct_gene_expr_percelltype'
 include { CT_GENE_EXPR_ENRICHMENT  } from './modules/ct_gene_expr_enrichment'
 include { DEG_AREA_PIPELINE        } from './modules/deg_area_pipeline'
@@ -40,7 +41,7 @@ params.cutoff_celltypes   = 0
 params.delineation_obs_key = null   // null → no delineation extraction
 params.areas              = []      // empty → scripts fall back to WHOLE_SAMPLE / ALL_SPOTS
 params.masked_celltypes   = ""
-params.manual_celltypes   = []
+params.manual_celltypes   = []      // empty -> every cell type of the reference (after masking)
 params.sample_metadata    = []      // [{sample, condition, time, group}, ...]
 // Time-course design (see deriveContrasts below and masigpro_utils.R::build_design)
 params.baseline_group     = null    // group that is the shared time zero (e.g. healthy / SHAM)
@@ -287,13 +288,18 @@ workflow {
         // 4. Per-celltype gene expression & enrichment
         CT_GENE_EXPR_PERCELLTYPE(
             contrastCh.join(CSIDE.out.cside_results),
-            params.manual_celltypes,
+            params.manual_celltypes ?: ['ALL'],   // ct_gene_expr.py: ALL = every cell type with expression files
             cell2locMapCh,
             delineationCh
         )
 
         CT_GENE_EXPR_ENRICHMENT(
             CT_GENE_EXPR_PERCELLTYPE.out.results
+        )
+
+        // GSEA / ORA on the CSIDE tables: the CSIDE side of the enrichment comparison (step 6)
+        CSIDE_ENRICHMENT(
+            CSIDE.out.cside_results
         )
 
         // 5. DEG by area (independent of the CSIDE chain)
@@ -319,8 +325,10 @@ workflow {
                 .join(CSIDE.out.cside_results)
                 .join(CT_GENE_EXPR_PERCELLTYPE.out.results)
                 .join(CT_GENE_EXPR_PERCELLTYPE.out.cell2loc_map)
-                .join(CT_GENE_EXPR_ENRICHMENT.out.results),
+                .join(CT_GENE_EXPR_ENRICHMENT.out.results)
+                .join(CSIDE_ENRICHMENT.out.results),
             params.ref_level,
+            params.sccoda_reference ?: '',
             delineationCh,
             areaList
         )

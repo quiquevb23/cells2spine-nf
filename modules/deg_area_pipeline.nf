@@ -19,6 +19,8 @@ process DEG_AREA_PIPELINE {
     script:
     def delin_arg   = delineation_dir ? "--delineation_dir ${delineation_dir}" : "--delineation_dir NO_DELINEATION"
     def regions_arg = regions         ? "--regions ${regions.join(',')}"        : "--regions ALL_SPOTS"
+    // no replicates in a condition: fixed BCV (params.deg_bcv) or, with deg_bcv = null, skip that area
+    def bcv_arg     = params.deg_bcv != null ? "--bcv ${params.deg_bcv}" : "--no_fixed_bcv"
     """
     python3 /usr/local/bin/DEG_areas_pipeline.py \\
         --ref_level         ${ref_level} \\
@@ -29,6 +31,7 @@ process DEG_AREA_PIPELINE {
         --conditions_map    ${conditions_map.join(' ')} \\
         --condition_order   ${condition_order.join(' ')} \\
         ${delin_arg} \\
+        ${bcv_arg} \\
         ${regions_arg}
 
     python3 /usr/local/bin/VolcanoPlot_DEG_pipeline.py \\
