@@ -6,7 +6,7 @@ sp19,SCI_10d,10,SCI,,/storage/gge/Quique/Cells2SpineData/full_exp/spatial/matric
 sp24,SCI_10d,10,SCI,,/storage/gge/Quique/Cells2SpineData/full_exp/spatial/matrices/indiv_samples/sp24/outs/matrices/sp24_manual_delineation.h5ad,
 sp29,SCI_10d,10,SCI,,/storage/gge/Quique/Cells2SpineData/full_exp/spatial/matrices/indiv_samples/sp29/outs/matrices/sp29_manual_delineation.h5ad,
 sp17,SCI_30d,30,SCI,,/storage/gge/Quique/Cells2SpineData/full_exp/spatial/matrices/indiv_samples/sp17/outs/matrices/sp17_manual_delineation.h5ad,
-sp22,SCI_30d,30,SCI,,/storage/gge/Quique/Cells2SpineData/full_exp/spatial/matrices/indiv_samples/sp22/outs/matrices/sp22_manual_delineation.h5ad,
+sp22,SCI_30d,30,SCI,,/storage/gge/Quique/Cells2SpineData/full_exp/spatial/matrices/indiv_samples/sp22/outs/matrices/sp22_manual_delineation_v2.h5ad,
 sp27,SCI_30d,30,SCI,,/storage/gge/Quique/Cells2SpineData/full_exp/spatial/matrices/indiv_samples/sp27/outs/matrices/sp27_manual_delineation.h5ad,
 sp20,bPAC_10d,10,bPAC,,/storage/gge/Quique/Cells2SpineData/full_exp/spatial/matrices/indiv_samples/sp20/outs/matrices/sp20_manual_delineation.h5ad,
 sp25,bPAC_10d,10,bPAC,,/storage/gge/Quique/Cells2SpineData/full_exp/spatial/matrices/indiv_samples/sp25/outs/matrices/sp25_manual_delineation.h5ad,
