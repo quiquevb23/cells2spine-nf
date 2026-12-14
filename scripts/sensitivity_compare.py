@@ -75,19 +75,18 @@ def parse_per_contrast(text):
     return out
 
 
-def first_gene_list(area_dir):
-    """Find a table of significant genes in a maSigPro area folder (name contains 'sig')."""
-    for f in sorted(glob.glob(os.path.join(area_dir, "*"))):
-        n = os.path.basename(f).lower()
-        if "sig" in n and n.endswith((".csv", ".tsv", ".txt")):
-            sep = "\t" if n.endswith((".tsv", ".txt")) else ","
-            try:
-                df = pd.read_csv(f, sep=sep)
-            except Exception:
-                continue
-            if len(df.columns):
-                return f, set(df.iloc[:, 0].astype(str))
-    return None, None
+def sig_gene_sets(area_dir):
+    """maSigPro writes one sig_pvalues_<contrast>.tsv per contrast; the gene id is the row index."""
+    sets = {}
+    for f in sorted(glob.glob(os.path.join(area_dir, "sig_pvalues_*.tsv"))):
+        contrast = os.path.basename(f)[len("sig_pvalues_"):-len(".tsv")]
+        try:
+            df = pd.read_csv(f, sep="\t", index_col=0)
+        except Exception as e:
+            print(f"[expression] cannot read {f}: {e}", file=sys.stderr)
+            continue
+        sets[contrast] = set(df.index.astype(str))
+    return sets
 
 
 def expression_block(full, sens):
@@ -112,14 +111,20 @@ def expression_block(full, sens):
         for k in sorted(set(pc_a) | set(pc_b)):
             row[f"{k}_full"] = pc_a.get(k, "")
             row[f"{k}_sens"] = pc_b.get(k, "")
-        fa, ga = first_gene_list(os.path.join(full, "timecourse", "masigpro_expression", area))
-        fb, gb = first_gene_list(os.path.join(sens, "timecourse", "masigpro_expression", area))
-        if ga is not None and gb is not None:
-            row["gene_list_file"] = os.path.basename(fa)
-            row["genes_in_list_full"], row["genes_in_list_sens"] = len(ga), len(gb)
-            row["shared"] = len(ga & gb)
-        else:
-            row["gene_list_file"] = "not found (inspect area folder)"
+        sets_f = sig_gene_sets(os.path.join(full, "timecourse", "masigpro_expression", area))
+        sets_s = sig_gene_sets(os.path.join(sens, "timecourse", "masigpro_expression", area))
+        union_f, union_s = set(), set()
+        for k in sorted(set(sets_f) & set(sets_s)):
+            gf, gs = sets_f[k], sets_s[k]
+            union_f |= gf
+            union_s |= gs
+            row[f"{k}_shared"] = len(gf & gs)
+            row[f"{k}_frac_sens_in_full"] = round(len(gf & gs) / len(gs), 3) if gs else float("nan")
+            row[f"{k}_frac_full_in_sens"] = round(len(gf & gs) / len(gf), 3) if gf else float("nan")
+        if union_f or union_s:
+            row["any_shared"] = len(union_f & union_s)
+            row["any_frac_sens_in_full"] = round(len(union_f & union_s) / len(union_s), 3) if union_s else float("nan")
+            row["any_frac_full_in_sens"] = round(len(union_f & union_s) / len(union_f), 3) if union_f else float("nan")
         rows.append(row)
     return pd.DataFrame(rows)
 
