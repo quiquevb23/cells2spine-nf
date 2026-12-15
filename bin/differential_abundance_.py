@@ -41,6 +41,31 @@ def load_area(area_file):
     return df
 
 # ---------------------------
+# scCODA reference cell type
+# ---------------------------
+
+def pick_reference_celltype(sub_wide, count_cols, requested=None):
+    """Reference cell type for scCODA in one area/method table (rows = spots).
+
+    The requested cell type is used when it is a column of the table; otherwise (or when none
+    was requested) the most abundant cell type that is present in every sample is chosen, and
+    if none is present everywhere, the most abundant one overall. scCODA needs a reference
+    that is present in all samples, so a cell type that is missing somewhere is a poor choice.
+    """
+    if requested:
+        if requested in count_cols:
+            return requested
+        print(f"[WARN] scCODA reference '{requested}' is not a cell type of this table "
+              f"(has {len(count_cols)} cell types); choosing automatically.")
+    per_sample = sub_wide.groupby("sample")[count_cols].sum()
+    total = per_sample.sum(axis=0)
+    everywhere = (per_sample > 0).all(axis=0)
+    pool = total[everywhere] if everywhere.any() else total
+    chosen = pool.idxmax()
+    print(f"scCODA reference cell type (automatic): {chosen}")
+    return chosen
+
+# ---------------------------
 # scCODA runner
 # ---------------------------
 
@@ -130,6 +155,8 @@ def main():
         help="Condition contrast order: test first, reference second"
     )
 
+    parser.add_argument("--ref_celltype", default="",
+        help="scCODA reference cell type; empty = most abundant cell type present in every sample")
     parser.add_argument("--save_pickle", action="store_true",
         help="Also save the full scCODA result (MCMC trace, 10+ GB per area x method)")
 
@@ -193,7 +220,10 @@ def main():
             run_scCODA_spotlevel(
                 df=sub_wide,
                 covariates=covariates,
-                ref_celltype="MOL",
+                ref_celltype=pick_reference_celltype(
+                    sub_wide,
+                    [c for c in sub_wide.columns if c not in ("spot", "sample", "condition")],
+                    args.ref_celltype or None),
                 output_prefix=out_prefix,
                 test_cond=test_cond,
                 ref_cond=ref_cond,
