@@ -8,7 +8,7 @@
     "input_output": {
       "title": "Input / output",
       "type": "object",
-      "required": ["single_cell_ref", "ref_label", "organism"],
+      "required": ["input", "single_cell_ref", "ref_label", "organism"],
       "properties": {
         "input": {
           "type": "string",
@@ -17,7 +17,7 @@
           "mimetype": "text/csv",
           "pattern": "^\\S+\\.csv$",
           "schema": "assets/schema_input.json",
-          "description": "Samplesheet CSV, one row per spatial sample: sample, condition, time, group, spaceranger (Space Ranger outs/) or h5ad, delineation (optional CSV: barcode, area). Replaces sample_metadata + spatial_input."
+          "description": "Samplesheet CSV, one row per spatial sample: sample, condition, time, group, spaceranger (Space Ranger outs/) or h5ad, delineation (optional CSV: barcode, area)."
         },
         "organism": {
           "type": "string",
@@ -30,17 +30,6 @@
           "exists": true,
           "pattern": "^\\S+\\.h5ad$",
           "description": "Single-cell / single-nucleus reference AnnData (.h5ad) with a cell-type column (ref_label) and an obs 'condition' column"
-        },
-        "spatial_input": {
-          "type": "string",
-          "format": "directory-path",
-          "exists": true,
-          "description": "Legacy (use the samplesheet, --input): directory with <sample>/outs/matrices/<spatial_h5ad_glob> per sample"
-        },
-        "spatial_h5ad_glob": {
-          "type": "string",
-          "default": "*.h5ad",
-          "description": "Glob selecting the spatial .h5ad files inside spatial_input"
         },
         "outdir": {
           "type": "string",
@@ -103,25 +92,6 @@
       "title": "Experimental design",
       "type": "object",
       "properties": {
-        "sample_metadata": {
-          "type": "array",
-          "description": "Legacy (use the samplesheet, --input): one entry per spatial sample (one animal per sample for valid replication)",
-          "items": {
-            "type": "object",
-            "required": ["sample", "condition"],
-            "additionalProperties": false,
-            "properties": {
-              "sample":    { "type": "string", "description": "Sample id (matches the spatial file / delineation names)" },
-              "condition": { "type": "string", "description": "Condition label (must match the reference's obs 'condition')" },
-              "time":      { "type": "number", "description": "Timepoint (numeric; needed for maSigPro)" },
-              "group":     { "type": "string", "description": "Time series the sample belongs to (set for all samples or none)" }
-            }
-          }
-        },
-        "conditions": {
-          "type": "string",
-          "description": "Comma-separated condition list (legacy; derived from sample_metadata)"
-        },
         "condition_order": {
           "type": "array",
           "items": { "type": "string" },
@@ -157,7 +127,7 @@
       "properties": {
         "delineation_obs_key": {
           "type": "string",
-          "description": "obs column of the spatial .h5ad with the area label per spot (legacy input, or samplesheet rows given as h5ad without a delineation CSV); unset = whole sample"
+          "description": "obs column of the spatial .h5ad with the area label per spot (samplesheet rows given as h5ad without a delineation CSV); unset = whole sample"
         },
         "areas": {
           "type": "array",
@@ -186,11 +156,11 @@
           "default": 1000,
           "description": "QC report: spots below this UMI count are counted as low-count"
         },
-        "qc_min_counts":   { "type": ["number", "null"], "description": "Optional filter (samplesheet input): minimum UMI per spot" },
-        "qc_max_counts":   { "type": ["number", "null"], "description": "Optional filter (samplesheet input): maximum UMI per spot" },
-        "qc_min_genes":    { "type": ["number", "null"], "description": "Optional filter (samplesheet input): minimum detected genes per spot" },
-        "qc_max_pct_mito": { "type": ["number", "null"], "description": "Optional filter (samplesheet input): maximum % mitochondrial UMIs" },
-        "qc_mad":          { "type": ["number", "null"], "description": "Optional filter (samplesheet input): drop spots N MADs below median UMI/genes or above median % mito, per area class" },
+        "qc_min_counts":   { "type": ["number", "null"], "description": "Optional filter: minimum UMI per spot" },
+        "qc_max_counts":   { "type": ["number", "null"], "description": "Optional filter: maximum UMI per spot" },
+        "qc_min_genes":    { "type": ["number", "null"], "description": "Optional filter: minimum detected genes per spot" },
+        "qc_max_pct_mito": { "type": ["number", "null"], "description": "Optional filter: maximum % mitochondrial UMIs" },
+        "qc_mad":          { "type": ["number", "null"], "description": "Optional filter: drop spots N MADs below median UMI/genes or above median % mito, per area class" },
         "sccoda_reference": { "type": ["string", "null"], "description": "Reference cell type for scCODA differential abundance. Empty/null = chosen automatically: the most abundant cell type present in every sample" },
         "deg_bcv": { "type": ["number", "null"], "default": 0.4, "description": "Area DEGs (edgeR): biological coefficient of variation used when a condition has no replicates (p-values are then only indicative). null = skip areas without replicates" },
         "run_timecourse": {

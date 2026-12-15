@@ -1,6 +1,11 @@
 # cells2spine-nf
 
-> TODO: overview, quick start, inputs, outputs and citation. Only the container notes are written so far.
+> TODO: overview, quick start and citation. Written so far: the container notes below and the two reference pages.
+
+## Documentation
+
+- [docs/pipeline.md](docs/pipeline.md): every step in order, with inputs, outputs, the statistics used and the output folder layout.
+- [docs/parameters.md](docs/parameters.md): every parameter, the samplesheet format, example configs.
 
 ## Containers
 

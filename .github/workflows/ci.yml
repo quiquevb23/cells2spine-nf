@@ -19,21 +19,21 @@ jobs:
         with:
           version: "25.10.2"   # pin to the version used in development
 
-      - name: Run pipeline stub test
-        run: |
-          nextflow run main.nf \
-            -stub-run \
-            -profile stub \
-            -params-file tests/configs/test_l3_stub.json \
-            --outdir results_ci
-
-      - name: Run pipeline stub test (samplesheet input)
+      - name: Run pipeline stub test (h5ad rows with delineation CSVs)
         run: |
           nextflow run main.nf \
             -stub-run \
             -profile stub \
             -params-file tests/configs/test_l3_stub_samplesheet.json \
             --outdir results_ci_samplesheet
+
+      - name: Run pipeline stub test (h5ad rows with areas in obs, spot QC filter, all cell types)
+        run: |
+          nextflow run main.nf \
+            -stub-run \
+            -profile stub \
+            -params-file tests/configs/test_l3_stub_qcfilter.json \
+            --outdir results_ci_qcfilter
 
       - name: Verify all processes completed
         run: |
