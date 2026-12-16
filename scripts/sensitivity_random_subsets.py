@@ -195,6 +195,49 @@ def compare(args):
                   f"n_pvector mean {g.n_pvector_run.mean():.0f}")
 
 
+def recurrence(args):
+    """How often is each gene significant across the random draws?
+
+    Genes that are significant in most draws but NOT in the full run point to real signal
+    that the 15-sample run misses; genes seen in only one or two draws look like noise.
+    Reads result files only.
+    """
+    import glob
+    from collections import Counter
+
+    from sensitivity_compare import sig_gene_sets
+
+    full_dir = os.path.join(args.full, "timecourse", "masigpro_expression")
+    areas = sorted(os.path.basename(p) for p in glob.glob(os.path.join(full_dir, "*"))
+                   if os.path.isdir(p))
+    draws = [os.path.join(p, "masigpro_expression")
+             for p in sorted(glob.glob(os.path.join(args.out, "draw_*")))]
+    draws = [d for d in draws if os.path.isdir(d)]
+    if not draws:
+        sys.exit("no draw_*/masigpro_expression folders found")
+    n = len(draws)
+    print(f"{n} random draws")
+    for area in areas:
+        sf = sig_gene_sets(os.path.join(full_dir, area))
+        full = set().union(*sf.values()) if sf else set()
+        cnt = Counter()
+        for d in draws:
+            so = sig_gene_sets(os.path.join(d, area))
+            for g in (set().union(*so.values()) if so else set()):
+                cnt[g] += 1
+        print(f"\n{area}: full run {len(full)} genes; {len(cnt)} genes significant in >=1 draw")
+        print("  k_draws  genes  of_which_in_full  frac_in_full")
+        for k in range(n, 0, -1):
+            gk = [g for g, c in cnt.items() if c == k]
+            inf = sum(1 for g in gk if g in full)
+            print(f"  {k:7d}  {len(gk):5d}  {inf:16d}  {inf / len(gk) if gk else float('nan'):12.3f}")
+        hit = Counter(cnt.get(g, 0) for g in full)
+        print("  full-run genes by number of draws that recover them: " +
+              ", ".join(f"{k}:{hit[k]}" for k in range(0, n + 1)))
+        core = [g for g, c in cnt.items() if c >= max(2, int(0.8 * n)) and g not in full]
+        print(f"  genes in >={max(2, int(0.8 * n))} draws but NOT in the full run: {len(core)}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -213,8 +256,11 @@ def main():
     c.add_argument("--full", required=True)
     c.add_argument("--sens", required=True, help="results folder of the flagged-dropped run")
     c.add_argument("--out", required=True, help="folder with the draw_* directories")
+    r = sub.add_parser("recurrence", help="how often each gene is significant across the draws")
+    r.add_argument("--full", required=True)
+    r.add_argument("--out", required=True, help="folder with the draw_* directories")
     args = ap.parse_args()
-    make(args) if args.cmd == "make" else compare(args)
+    {"make": make, "compare": compare, "recurrence": recurrence}[args.cmd](args)
 
 
 if __name__ == "__main__":
