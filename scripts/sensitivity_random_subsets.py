@@ -166,8 +166,14 @@ def compare(args):
         dp = os.path.join(os.path.dirname(d), "dropped.txt")
         if os.path.isfile(dp):
             dropped = ";".join(open(dp).read().split())
+        npv = {}
+        sp = os.path.join(d, "summary.tsv")
+        if os.path.isfile(sp):
+            st = pd.read_csv(sp, sep="\t")
+            npv = dict(zip(st["area"], st["n_pvector"]))
         for area, (nf, no, sh, ff, fo) in overlap(full_dir, d, areas).items():
             rows.append({"run": label, "dropped": dropped, "area": area,
+                         "n_pvector_run": npv.get(area, float("nan")),
                          "sig_full": nf, "sig_run": no, "shared": sh,
                          "frac_full_found": round(ff, 3), "frac_run_in_full": round(fo, 3)})
     df = pd.DataFrame(rows)
@@ -183,7 +189,10 @@ def compare(args):
         for area, g in rnd.groupby("area"):
             print(f"  {area}: {g.frac_full_found.mean():.3f} "
                   f"[{g.frac_full_found.min():.3f}-{g.frac_full_found.max():.3f}]  "
-                  f"frac_run_in_full {g.frac_run_in_full.mean():.3f}")
+                  f"frac_run_in_full {g.frac_run_in_full.mean():.3f}  "
+                  f"sig_run mean {g.sig_run.mean():.0f} "
+                  f"[{g.sig_run.min()}-{g.sig_run.max()}]  "
+                  f"n_pvector mean {g.n_pvector_run.mean():.0f}")
 
 
 def main():
