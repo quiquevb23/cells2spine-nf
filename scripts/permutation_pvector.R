@@ -19,6 +19,9 @@
 #       --sample_metadata assets/configs/samplesheet_l3_full.csv \
 #       --baseline_group healthy --group_order SCI,bPAC \
 #       --nperm 10 --cores 4 --outdir results/permutation_pvector
+# --variant nb_fixed (default, = pipeline) | nb_est (theta from edgeR common dispersion) |
+# gaussian (log2(CPM+1), F test). Use a different --outdir per variant: the summary pools
+# every CSV in a folder.
 # Then summarise all sets:
 #   Rscript scripts/permutation_pvector.R --summarize results/permutation_pvector
 #
@@ -47,6 +50,11 @@ option_list <- list(
   make_option("--areas", type = "character", default = "Dorsal_gm,Medial_gm,Ventral_gm"),
   make_option("--degree", type = "integer", default = 2),
   make_option("--Q", type = "double", default = 0.05),
+  make_option("--variant", type = "character", default = "nb_fixed",
+              help = paste("nb_fixed: NB GLM, theta fixed (--theta, pipeline default 10);",
+                           "nb_est: NB GLM, theta = 1/common dispersion estimated by edgeR on the",
+                           "real labels; gaussian: log2(CPM+1), F test (counts = FALSE)")),
+  make_option("--theta", type = "double", default = 10, help = "theta for nb_fixed"),
   make_option("--nperm", type = "integer", default = 10),
   make_option("--seed", type = "integer", default = 1),
   make_option("--cores", type = "integer", default = 1),
@@ -105,30 +113,53 @@ read_tmm <- function(path) {
   as.matrix(x)
 }
 
+# theta for the nb_est variant: 1 / edgeR common dispersion, fitted ONCE per area on the real
+# labels (this is what a pipeline fix would do) and reused for every permutation
+estimate_theta <- function(mat, m) {
+  suppressPackageStartupMessages(library(edgeR))
+  d <- build_design(m, opt$baseline_group, group_order, opt$degree)
+  if (!is.null(d$skip)) stop("cannot build the real design for the dispersion estimate")
+  mm <- mat[, rownames(d$design$dis), drop = FALSE]
+  X <- cbind(`(Intercept)` = 1, as.matrix(d$design$dis))
+  y <- DGEList(counts = mm)                      # input is already TMM-normalised CPM
+  y <- estimateGLMCommonDisp(y, X)
+  max(0.5, min(1000, 1 / y$common.dispersion))
+}
+
 # one p.vector run; labels = data.frame(time, group) assigned to the columns of mat
-one_run <- function(mat, m) {
+one_run <- function(mat, m, theta) {
   d <- build_design(m, opt$baseline_group, group_order, opt$degree)
   if (!is.null(d$skip)) return(c(n_fdr = NA_real_, frac_p05 = NA_real_))
   mm <- mat[, rownames(d$design$dis), drop = FALSE]
   fit <- tryCatch(
-    p.vector(mm, d$design, Q = opt$Q, MT.adjust = "BH", counts = TRUE, min.obs = min(6, ncol(mm))),
+    if (opt$variant == "gaussian")
+      p.vector(mm, d$design, Q = opt$Q, MT.adjust = "BH", counts = FALSE, min.obs = min(6, ncol(mm)))
+    else
+      p.vector(mm, d$design, Q = opt$Q, MT.adjust = "BH", counts = TRUE, theta = theta,
+               min.obs = min(6, ncol(mm))),
     error = function(e) NULL)
   if (is.null(fit)) return(c(n_fdr = NA_real_, frac_p05 = NA_real_))
   pv <- as.numeric(fit$p.vector)
   c(n_fdr = as.numeric(fit$i), frac_p05 = mean(pv < 0.05, na.rm = TRUE))
 }
 
+if (!opt$variant %in% c("nb_fixed", "nb_est", "gaussian"))
+  stop("--variant must be nb_fixed, nb_est or gaussian")
 set.seed(opt$seed)
 rows <- list()
 for (a in areas) {
   f <- file.path(opt$tmm_dir, a, "tmm_cpm.tsv")
   if (!file.exists(f)) { message("[skip] ", a, ": no ", f); next }
-  mat <- round(read_tmm(f))                      # same rounding as the pipeline
+  raw <- read_tmm(f)
+  mat <- round(raw)                              # same rounding as the pipeline (NB variants)
+  if (opt$variant == "gaussian") mat <- log2(raw + 1)
   m <- meta[match(colnames(mat), meta$sample), ]
   if (anyNA(m$sample)) stop(a, ": columns of tmm_cpm.tsv not in the sample metadata: ",
                             paste(colnames(mat)[is.na(m$sample)], collapse = ", "))
-  cat(sprintf("[%s | %s] %d genes x %d samples; %d permutations\n",
-              opt$name, a, nrow(mat), ncol(mat), opt$nperm))
+  theta <- switch(opt$variant, nb_fixed = opt$theta,
+                  nb_est = estimate_theta(round(raw), m), gaussian = NA_real_)
+  cat(sprintf("[%s | %s | %s] %d genes x %d samples; theta = %s; %d permutations\n",
+              opt$name, a, opt$variant, nrow(mat), ncol(mat), format(theta), opt$nperm))
 
   # permutations are drawn first (reproducible), then run in parallel
   perms <- c(list(seq_len(nrow(m))), replicate(opt$nperm, sample(nrow(m)), simplify = FALSE))
@@ -136,12 +167,13 @@ for (a in areas) {
     mp <- m
     mp$time  <- m$time[perms[[i]]]
     mp$group <- m$group[perms[[i]]]
-    one_run(mat, mp)
+    one_run(mat, mp, theta)
   }, mc.cores = opt$cores)
   for (i in seq_along(res)) {
     r <- res[[i]]
     if (inherits(r, "try-error") || is.null(r)) r <- c(n_fdr = NA_real_, frac_p05 = NA_real_)
     rows[[length(rows) + 1]] <- data.frame(set = opt$name, area = a, perm = i - 1,
+                                           variant = opt$variant, theta = theta,
                                            n_genes = nrow(mat), n_fdr = r[["n_fdr"]],
                                            frac_p05 = r[["frac_p05"]])
   }
