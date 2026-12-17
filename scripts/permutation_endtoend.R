@@ -66,6 +66,8 @@ option_list <- list(
   make_option("--rsq", type = "double", default = 0.4),
   make_option("--nperm", type = "integer", default = 20),
   make_option("--seed", type = "integer", default = 1),
+  make_option("--save_perm_lists", action = "store_true", default = FALSE,
+              help = "write the masigpro_nb gene lists of every permutation to <outdir>/perm_lists/"),
   make_option("--cores", type = "integer", default = 1),
   make_option("--outdir", type = "character", default = "results/permutation_endtoend"),
   make_option("--summarize", type = "character", default = "",
@@ -311,6 +313,16 @@ for (a in areas) {
                          message("[benchmark perm ", i - 1, "] ", conditionMessage(e)); bm })
       if (i == 1 && length(r$lists))
         for (cn in names(r$lists)) write_list(r$lists[[cn]], a, method, cn)
+      if (opt$save_perm_lists && method == "masigpro_nb") {
+        pdir <- file.path(opt$outdir, "perm_lists")
+        dir.create(pdir, recursive = TRUE, showWarnings = FALSE)
+        pl <- data.frame(area = character(0), perm = integer(0), list = character(0), gene = character(0))
+        for (cn in names(r$lists))
+          if (length(r$lists[[cn]]))
+            pl <- rbind(pl, data.frame(area = a, perm = i - 1, list = cn, gene = r$lists[[cn]]))
+        write.table(pl, file.path(pdir, sprintf("%s_%s_perm%03d.tsv", opt$name, a, i - 1)),
+                    sep = "\t", quote = FALSE, row.names = FALSE)
+      }
       sz <- if (length(r$lists)) list_sizes(r$lists) else c(n_SCI = 0, n_diff = 0, n_any = 0)
       if (is.na(r$n_pvector)) sz[] <- NA_real_
       cbind(data.frame(set = opt$name, area = a, perm = i - 1, method = method,
