@@ -5,6 +5,11 @@
 # Variant (default nb_fixed = pipeline; results go to results/permutation_pvector[_<variant>]):
 #   VARIANT=nb_est sbatch --array=0,1 scripts/run_permutation_pvector.sbatch   # full + flagged_dropped
 #   VARIANT=gaussian sbatch --array=0,1 scripts/run_permutation_pvector.sbatch
+#   VARIANT=edger_lrt sbatch --array=0,1 scripts/run_permutation_pvector.sbatch  # edgeR chi-square LRT
+#   VARIANT=edger_ql  sbatch --array=0,1 scripts/run_permutation_pvector.sbatch  # edgeR QL F test
+# Spike-in power control (known time effect on SPIKE genes after each shuffle, LFC = log2FC at last time):
+#   SPIKE=200 LFC=1 VARIANT=edger_ql sbatch --array=0,1 scripts/run_permutation_pvector.sbatch
+# (results go to results/permutation_pvector_<variant>_spike<SPIKE>_lfc<LFC>)
 # Afterwards (any node, light):
 #   singularity exec $IMG Rscript scripts/permutation_pvector.R --summarize results/permutation_pvector
 #SBATCH --job-name=perm-pvector
@@ -26,6 +31,9 @@ SHEET=assets/configs/samplesheet_l3_full.csv
 VARIANT=${VARIANT:-nb_fixed}
 OUT=results/permutation_pvector
 [ "$VARIANT" != "nb_fixed" ] && OUT=results/permutation_pvector_$VARIANT
+SPIKE=${SPIKE:-0}
+LFC=${LFC:-1}
+[ "$SPIKE" != "0" ] && OUT=${OUT}_spike${SPIKE}_lfc${LFC}
 NPERM=${NPERM:-10}
 IMG=$(readlink -f singularity_build_tmp/cache/ghcr.io-quiquevb23-cells2spine-r-enrichment-latest.img)
 
@@ -38,12 +46,12 @@ done
 
 i=$SLURM_ARRAY_TASK_ID
 if [ "$i" -ge "${#NAMES[@]}" ]; then echo "no set $i"; exit 0; fi
-echo "set ${NAMES[$i]}  <-  ${DIRS[$i]}  (nperm=$NPERM, variant=$VARIANT)"
+echo "set ${NAMES[$i]}  <-  ${DIRS[$i]}  (nperm=$NPERM, variant=$VARIANT, spike=$SPIKE lfc=$LFC)"
 
 singularity exec -B "$PWD" -B "$SENS_ROOT" "$IMG" \
   Rscript scripts/permutation_pvector.R \
     --name "${NAMES[$i]}" --tmm_dir "${DIRS[$i]}" \
     --sample_metadata "$SHEET" \
     --baseline_group healthy --group_order SCI,bPAC \
-    --variant "$VARIANT" --nperm "$NPERM" --cores "$SLURM_CPUS_PER_TASK" --seed $((i + 1)) \
+    --variant "$VARIANT" --spike_n "$SPIKE" --spike_lfc "$LFC" --nperm "$NPERM" --cores "$SLURM_CPUS_PER_TASK" --seed $((i + 1)) \
     --outdir "$OUT"

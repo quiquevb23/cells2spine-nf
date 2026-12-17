@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# Permutation calibration of the maSigPro p.vector step (expression).
+# Permutation calibration (and spike-in power check) of the maSigPro p.vector step (expression).
 #
 # Why: maSigPro with counts = TRUE fits a negative-binomial GLM with a FIXED theta (default 10)
 # and tests it with a likelihood-ratio chi-square against an intercept-only model. Nothing in
@@ -9,9 +9,28 @@
 # false positive by construction. Comparing the number of such calls between the 15-sample set
 # and the 12-sample sets shows whether the calibration depends on the sample set.
 #
-# Only p.vector is run (no T.fit / get.siggenes), on the tmm_cpm.tsv that the corresponding
-# maSigPro run already wrote (rounded exactly as the pipeline does), so each run takes about as
-# long as the p.vector step of the real analysis.
+# Only the global test is run (no T.fit / get.siggenes, i.e. no alfa / R2 filters), on the
+# tmm_cpm.tsv (and pseudobulk_counts.tsv for the edgeR variants) that the corresponding
+# maSigPro run already wrote.
+#
+# Variants (--variant):
+#   nb_fixed  maSigPro p.vector, NB GLM, theta fixed (--theta, pipeline default 10), chi-square LRT
+#   nb_est    same, theta = 1/common dispersion estimated by edgeR on the real labels
+#   nb_f      same fit as nb_fixed; the chi-square p-value is converted to the F-test p-value
+#             pf(stat / k, k, n - k - 1) (k = tested coefficients), i.e. the deviance difference scaled by
+#             the Pearson dispersion (est. on n - k - 1 residual df) is compared to an F, not a chi-square
+#   gaussian  maSigPro p.vector on log2(CPM+1), F test (counts = FALSE)
+#   edger_lrt edgeR glmFit + glmLRT on raw pseudobulk counts (TMM), trended dispersion, chi-square LRT
+#   edger_ql  edgeR glmQLFit(robust) + glmQLFTest, same counts / design / dispersion, F test with
+#             gene-wise quasi-likelihood dispersion
+# edger_lrt vs edger_ql isolates the test statistic (asymptotic chi-square vs small-sample F);
+# everything else (counts, normalisation, design matrix, trended dispersion) is identical.
+#
+# Spike-in power control (--spike_n > 0, permuted labels only): after each shuffle a random set
+# of --spike_n genes (mean CPM >= --spike_min_cpm) gets a known monotone time effect of
+# --spike_lfc log2 fold change at the last timepoint (linear in time, same in every non-baseline
+# series). On top of the shuffled data this is the only real signal, so the share of spiked genes
+# called (power) and the number of non-spiked genes called (false positives) are known exactly.
 #
 # Per sample set (one call; sets are meant to be array tasks):
 #   Rscript scripts/permutation_pvector.R --name full \
@@ -19,15 +38,13 @@
 #       --sample_metadata assets/configs/samplesheet_l3_full.csv \
 #       --baseline_group healthy --group_order SCI,bPAC \
 #       --nperm 10 --cores 4 --outdir results/permutation_pvector
-# --variant nb_fixed (default, = pipeline) | nb_est (theta from edgeR common dispersion) |
-# gaussian (log2(CPM+1), F test). Use a different --outdir per variant: the summary pools
-# every CSV in a folder.
+# Use a different --outdir per variant / spike setting: the summary pools every CSV in a folder.
 # Then summarise all sets:
 #   Rscript scripts/permutation_pvector.R --summarize results/permutation_pvector
 #
-# Output <outdir>/<name>.csv: set, area, perm (0 = real labels), n_genes, n_fdr (genes with
-# BH-adjusted p < Q), frac_p05 (share of genes with raw p < 0.05; 0.05 if calibrated, and
-# under permutation every excess is false positive signal).
+# Output <outdir>/<name>.csv: set, area, perm (0 = real labels), variant, theta, n_genes, n_fdr
+# (genes with BH-adjusted p < Q), frac_p05 (share of genes with raw p < 0.05; 0.05 if calibrated),
+# spike_n, spike_lfc, n_spiked_called, n_fdr_nonspiked (spike columns only filled when spiking).
 
 suppressPackageStartupMessages({
   library(optparse)
@@ -39,10 +56,12 @@ suppressPackageStartupMessages({
   if (length(f)) dirname(normalizePath(f[1])) else "."
 })
 
+VARIANTS <- c("nb_fixed", "nb_est", "nb_f", "gaussian", "edger_lrt", "edger_ql")
+
 option_list <- list(
   make_option("--name", type = "character", default = "", help = "label of this sample set"),
   make_option("--tmm_dir", type = "character", default = "",
-              help = "masigpro_expression folder of that run (has <area>/tmm_cpm.tsv)"),
+              help = "masigpro_expression folder of that run (has <area>/tmm_cpm.tsv, pseudobulk_counts.tsv)"),
   make_option("--sample_metadata", type = "character", default = "",
               help = "CSV with sample, condition, time, group (the samplesheet works)"),
   make_option("--baseline_group", type = "character", default = ""),
@@ -51,10 +70,14 @@ option_list <- list(
   make_option("--degree", type = "integer", default = 2),
   make_option("--Q", type = "double", default = 0.05),
   make_option("--variant", type = "character", default = "nb_fixed",
-              help = paste("nb_fixed: NB GLM, theta fixed (--theta, pipeline default 10);",
-                           "nb_est: NB GLM, theta = 1/common dispersion estimated by edgeR on the",
-                           "real labels; gaussian: log2(CPM+1), F test (counts = FALSE)")),
+              help = paste(VARIANTS, collapse = " | ")),
   make_option("--theta", type = "double", default = 10, help = "theta for nb_fixed"),
+  make_option("--spike_n", type = "integer", default = 0,
+              help = "number of genes given a known time effect after each shuffle (0 = off)"),
+  make_option("--spike_lfc", type = "double", default = 1,
+              help = "log2 fold change of the spiked genes at the last timepoint"),
+  make_option("--spike_min_cpm", type = "double", default = 5,
+              help = "only genes with mean CPM >= this can be spiked"),
   make_option("--nperm", type = "integer", default = 10),
   make_option("--seed", type = "integer", default = 1),
   make_option("--cores", type = "integer", default = 1),
@@ -71,18 +94,29 @@ if (nzchar(opt$summarize)) {
   if (!length(files)) stop("no CSV files in ", opt$summarize)
   df <- do.call(rbind, lapply(files, read.csv, stringsAsFactors = FALSE))
   df$type <- ifelse(grepl("^draw_", df$set), "random_draws", df$set)
-  obs <- df[df$perm == 0, ]
-  per <- df[df$perm > 0, ]
+  spiked <- "spike_n" %in% names(df) && any(df$spike_n > 0, na.rm = TRUE)
   cat("\nObserved (real labels) vs permuted (labels shuffled; every call is a false positive)\n")
-  cat("n_fdr = genes with BH-adjusted p < Q; frac_p05 = share of genes with raw p < 0.05 (0.05 if calibrated)\n\n")
-  agg <- function(d) data.frame(
-    n_sets = length(unique(d$set)),
-    obs_n_fdr = round(mean(d$n_fdr[d$perm == 0]), 1),
-    perm_n_fdr_mean = round(mean(d$n_fdr[d$perm > 0]), 1),
-    perm_n_fdr_min = min(d$n_fdr[d$perm > 0]),
-    perm_n_fdr_max = max(d$n_fdr[d$perm > 0]),
-    obs_frac_p05 = round(mean(d$frac_p05[d$perm == 0]), 3),
-    perm_frac_p05 = round(mean(d$frac_p05[d$perm > 0]), 3))
+  cat("n_fdr = genes with BH-adjusted p < Q; frac_p05 = share of genes with raw p < 0.05 (0.05 if calibrated)\n")
+  if (spiked)
+    cat("Spike-in: perm_n_fdr counts spiked + non-spiked calls; power = share of spiked genes called;",
+        "fp_nonspiked = non-spiked genes called (false positives)\n")
+  cat("\n")
+  agg <- function(d) {
+    o <- data.frame(
+      n_sets = length(unique(d$set)),
+      obs_n_fdr = round(mean(d$n_fdr[d$perm == 0]), 1),
+      perm_n_fdr_mean = round(mean(d$n_fdr[d$perm > 0]), 1),
+      perm_n_fdr_min = min(d$n_fdr[d$perm > 0]),
+      perm_n_fdr_max = max(d$n_fdr[d$perm > 0]),
+      obs_frac_p05 = round(mean(d$frac_p05[d$perm == 0]), 3),
+      perm_frac_p05 = round(mean(d$frac_p05[d$perm > 0]), 3))
+    if (spiked) {
+      p <- d[d$perm > 0, ]
+      o$power <- round(mean(p$n_spiked_called / p$spike_n), 3)
+      o$fp_nonspiked_mean <- round(mean(p$n_fdr_nonspiked), 1)
+    }
+    o
+  }
   keys <- unique(df[, c("type", "area")])
   out <- do.call(rbind, lapply(seq_len(nrow(keys)), function(i) {
     d <- df[df$type == keys$type[i] & df$area == keys$area[i], ]
@@ -98,8 +132,12 @@ if (nzchar(opt$summarize)) {
 # ---------------------------------------------------------------- run mode
 if (!nzchar(opt$name) || !nzchar(opt$tmm_dir) || !nzchar(opt$sample_metadata))
   stop("--name, --tmm_dir and --sample_metadata are required")
+if (!opt$variant %in% VARIANTS)
+  stop("--variant must be one of: ", paste(VARIANTS, collapse = ", "))
 
+is_edger <- opt$variant %in% c("edger_lrt", "edger_ql")
 suppressPackageStartupMessages(library(maSigPro))
+if (opt$variant == "nb_est" || is_edger) suppressPackageStartupMessages(library(edgeR))
 source(file.path(.this_dir, "..", "bin", "masigpro_utils.R"))   # read_meta, build_design
 
 meta <- read_meta(opt$sample_metadata)
@@ -107,7 +145,7 @@ group_order <- split_arg(opt$group_order)
 areas <- split_arg(opt$areas)
 dir.create(opt$outdir, recursive = TRUE, showWarnings = FALSE)
 
-read_tmm <- function(path) {
+read_tab <- function(path) {
   x <- read.table(path, header = TRUE, sep = "\t", row.names = 1, check.names = FALSE,
                   stringsAsFactors = FALSE)
   as.matrix(x)
@@ -116,7 +154,6 @@ read_tmm <- function(path) {
 # theta for the nb_est variant: 1 / edgeR common dispersion, fitted ONCE per area on the real
 # labels (this is what a pipeline fix would do) and reused for every permutation
 estimate_theta <- function(mat, m) {
-  suppressPackageStartupMessages(library(edgeR))
   d <- build_design(m, opt$baseline_group, group_order, opt$degree)
   if (!is.null(d$skip)) stop("cannot build the real design for the dispersion estimate")
   mm <- mat[, rownames(d$design$dis), drop = FALSE]
@@ -126,56 +163,131 @@ estimate_theta <- function(mat, m) {
   max(0.5, min(1000, 1 / y$common.dispersion))
 }
 
-# one p.vector run; labels = data.frame(time, group) assigned to the columns of mat
-one_run <- function(mat, m, theta) {
-  d <- build_design(m, opt$baseline_group, group_order, opt$degree)
-  if (!is.null(d$skip)) return(c(n_fdr = NA_real_, frac_p05 = NA_real_))
-  mm <- mat[, rownames(d$design$dis), drop = FALSE]
-  fit <- tryCatch(
-    if (opt$variant == "gaussian")
-      p.vector(mm, d$design, Q = opt$Q, MT.adjust = "BH", counts = FALSE, min.obs = min(6, ncol(mm)))
-    else
-      p.vector(mm, d$design, Q = opt$Q, MT.adjust = "BH", counts = TRUE, theta = theta,
-               min.obs = min(6, ncol(mm))),
-    error = function(e) NULL)
-  if (is.null(fit)) return(c(n_fdr = NA_real_, frac_p05 = NA_real_))
-  pv <- as.numeric(fit$p.vector)
-  c(n_fdr = as.numeric(fit$i), frac_p05 = mean(pv < 0.05, na.rm = TRUE))
+# known monotone time effect: multiply the spiked rows by 2^(lfc * scaled time), time of the
+# (permuted) labels scaled to 0 (first timepoint) .. 1 (last)
+spike_matrix <- function(M, genes, time, lfc) {
+  ts <- (time - min(time)) / (max(time) - min(time))
+  M[genes, ] <- sweep(M[genes, , drop = FALSE], 2, 2^(lfc * ts), `*`)
+  M
 }
 
-if (!opt$variant %in% c("nb_fixed", "nb_est", "gaussian"))
-  stop("--variant must be nb_fixed, nb_est or gaussian")
+# One test run. `src` is a list: cpm (genes x samples, TMM-CPM, unrounded), counts (raw pseudobulk
+# counts, same genes/samples; edgeR variants) and normf (TMM factors); m carries the (possibly
+# permuted) time / group labels; spike is NULL or a character vector of spiked gene names.
+one_run <- function(src, m, theta, spike) {
+  na <- c(n_fdr = NA_real_, frac_p05 = NA_real_, n_spiked_called = NA_real_,
+          n_fdr_nonspiked = NA_real_)
+  d <- build_design(m, opt$baseline_group, group_order, opt$degree)
+  if (!is.null(d$skip)) return(na)
+  smp <- rownames(d$design$dis)
+  lfc <- opt$spike_lfc
+
+  if (is_edger) {
+    cnt <- src$counts
+    if (length(spike)) cnt <- spike_matrix(cnt, spike, m$time, lfc)
+    cnt <- cnt[, smp, drop = FALSE]
+    X <- cbind(`(Intercept)` = 1, as.matrix(d$design$dis))
+    y <- DGEList(counts = cnt, norm.factors = src$normf[smp])
+    y <- estimateDisp(y, X)
+    p <- tryCatch({
+      if (opt$variant == "edger_ql") {
+        fit <- glmQLFit(y, X, robust = TRUE)
+        glmQLFTest(fit, coef = 2:ncol(X))$table$PValue
+      } else {
+        fit <- glmFit(y, X, dispersion = y$trended.dispersion)
+        glmLRT(fit, coef = 2:ncol(X))$table$PValue
+      }
+    }, error = function(e) NULL)
+    if (is.null(p)) return(na)
+    names(p) <- rownames(cnt)
+    padj <- p.adjust(p, "BH")
+    called <- names(p)[!is.na(padj) & padj < opt$Q]
+    pv <- p
+    n_fdr <- length(called)
+  } else {
+    M <- src$cpm
+    if (length(spike)) M <- spike_matrix(M, spike, m$time, lfc)
+    mm <- if (opt$variant == "gaussian") log2(M + 1) else round(M)
+    mm <- mm[, smp, drop = FALSE]
+    fit <- tryCatch(
+      if (opt$variant == "gaussian")
+        p.vector(mm, d$design, Q = opt$Q, MT.adjust = "BH", counts = FALSE,
+                 min.obs = min(6, ncol(mm)))
+      else
+        p.vector(mm, d$design, Q = opt$Q, MT.adjust = "BH", counts = TRUE, theta = theta,
+                 min.obs = min(6, ncol(mm))),
+      error = function(e) NULL)
+    if (is.null(fit)) return(na)
+    pv <- as.numeric(fit$p.vector)
+    called <- rownames(fit$SELEC)
+    if (is.null(called)) called <- character(0)
+    n_fdr <- as.numeric(fit$i)      # maSigPro's own count of BH-significant genes
+    if (opt$variant == "nb_f") {
+      # anova(..., test = "Chisq") scaled the deviance difference by the Pearson dispersion
+      # and compared it to chi-square(k). Same statistic, F reference distribution instead.
+      k <- ncol(d$design$dis)
+      stat <- qchisq(pv, df = k, lower.tail = FALSE)
+      pv <- pf(stat / k, k, ncol(mm) - k - 1, lower.tail = FALSE)
+      names(pv) <- rownames(mm)
+      padj <- p.adjust(pv, "BH")
+      called <- names(pv)[!is.na(padj) & padj < opt$Q]
+      n_fdr <- length(called)
+    }
+  }
+  c(n_fdr = n_fdr, frac_p05 = mean(pv < 0.05, na.rm = TRUE),
+    n_spiked_called = if (length(spike)) sum(called %in% spike) else NA_real_,
+    n_fdr_nonspiked = if (length(spike)) sum(!called %in% spike) else NA_real_)
+}
+
 set.seed(opt$seed)
 rows <- list()
 for (a in areas) {
   f <- file.path(opt$tmm_dir, a, "tmm_cpm.tsv")
   if (!file.exists(f)) { message("[skip] ", a, ": no ", f); next }
-  raw <- read_tmm(f)
-  mat <- round(raw)                              # same rounding as the pipeline (NB variants)
-  if (opt$variant == "gaussian") mat <- log2(raw + 1)
-  m <- meta[match(colnames(mat), meta$sample), ]
+  cpm <- read_tab(f)
+  m <- meta[match(colnames(cpm), meta$sample), ]
   if (anyNA(m$sample)) stop(a, ": columns of tmm_cpm.tsv not in the sample metadata: ",
-                            paste(colnames(mat)[is.na(m$sample)], collapse = ", "))
+                            paste(colnames(cpm)[is.na(m$sample)], collapse = ", "))
+  src <- list(cpm = cpm)
+  if (is_edger) {
+    fc <- file.path(opt$tmm_dir, a, "pseudobulk_counts.tsv")
+    if (!file.exists(fc)) { message("[skip] ", a, ": no ", fc); next }
+    cnt <- read_tab(fc)
+    if (!all(rownames(cpm) %in% rownames(cnt)) || !all(colnames(cpm) %in% colnames(cnt)))
+      stop(a, ": pseudobulk_counts.tsv does not cover the genes / samples of tmm_cpm.tsv")
+    cnt <- cnt[rownames(cpm), colnames(cpm)]
+    # TMM factors on the same filtered gene set the pipeline used
+    src$counts <- cnt
+    src$normf <- setNames(calcNormFactors(DGEList(counts = cnt))$samples$norm.factors, colnames(cnt))
+  }
   theta <- switch(opt$variant, nb_fixed = opt$theta,
-                  nb_est = estimate_theta(round(raw), m), gaussian = NA_real_)
-  cat(sprintf("[%s | %s | %s] %d genes x %d samples; theta = %s; %d permutations\n",
-              opt$name, a, opt$variant, nrow(mat), ncol(mat), format(theta), opt$nperm))
+                  nb_est = estimate_theta(round(cpm), m), nb_f = opt$theta, NA_real_)
+  cat(sprintf("[%s | %s | %s] %d genes x %d samples; theta = %s; %d permutations; spike_n = %d (lfc %g)\n",
+              opt$name, a, opt$variant, nrow(cpm), ncol(cpm), format(theta), opt$nperm,
+              opt$spike_n, opt$spike_lfc))
 
-  # permutations are drawn first (reproducible), then run in parallel
+  # permutations (and spike sets) are drawn first (reproducible), then run in parallel
   perms <- c(list(seq_len(nrow(m))), replicate(opt$nperm, sample(nrow(m)), simplify = FALSE))
+  eligible <- rownames(cpm)[rowMeans(cpm) >= opt$spike_min_cpm]
+  spikes <- lapply(seq_along(perms), function(i) {
+    if (opt$spike_n > 0 && i > 1) sample(eligible, min(opt$spike_n, length(eligible))) else NULL
+  })
   res <- mclapply(seq_along(perms), function(i) {
     mp <- m
     mp$time  <- m$time[perms[[i]]]
     mp$group <- m$group[perms[[i]]]
-    one_run(mat, mp, theta)
+    one_run(src, mp, theta, spikes[[i]])
   }, mc.cores = opt$cores)
   for (i in seq_along(res)) {
     r <- res[[i]]
-    if (inherits(r, "try-error") || is.null(r)) r <- c(n_fdr = NA_real_, frac_p05 = NA_real_)
-    rows[[length(rows) + 1]] <- data.frame(set = opt$name, area = a, perm = i - 1,
-                                           variant = opt$variant, theta = theta,
-                                           n_genes = nrow(mat), n_fdr = r[["n_fdr"]],
-                                           frac_p05 = r[["frac_p05"]])
+    if (inherits(r, "try-error") || is.null(r))
+      r <- c(n_fdr = NA_real_, frac_p05 = NA_real_, n_spiked_called = NA_real_,
+             n_fdr_nonspiked = NA_real_)
+    rows[[length(rows) + 1]] <- data.frame(
+      set = opt$name, area = a, perm = i - 1, variant = opt$variant, theta = theta,
+      n_genes = nrow(cpm), n_fdr = r[["n_fdr"]], frac_p05 = r[["frac_p05"]],
+      spike_n = length(spikes[[i]]), spike_lfc = opt$spike_lfc,
+      n_spiked_called = r[["n_spiked_called"]], n_fdr_nonspiked = r[["n_fdr_nonspiked"]])
   }
 }
 out <- do.call(rbind, rows)
