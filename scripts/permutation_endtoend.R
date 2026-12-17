@@ -14,6 +14,15 @@
 #   edger_ql      edgeR quasi-likelihood F tests on the raw pseudobulk counts (TMM, same design),
 #                 BH within the universe: global, reference-series terms ("SCI") and the
 #                 series-difference terms ("bPACvsSCI"); no R2 / alfa filters
+# Concordance benchmark (masigpro_nb rows only, bm_* columns): the paper-style check that the
+# bPACvsSCI list is enriched in small raw p-values of the pairwise edgeR exactTest contrasts
+# (as in the pipeline: estimateDisp + exactTest, other series vs reference series per timepoint =
+# "vsref", every series vs baseline per timepoint = "vsbase"). The list is selected and tested on
+# the same labels, so some enrichment is expected from selection alone; running the identical
+# computation on each shuffle (list selected on shuffled labels, edgeR on the same shuffled
+# labels) shows how much. Compare perm 0 with perm > 0:
+#   bm_p05_list_* / bm_p05_univ_*  share of list / universe genes with raw p < 0.05 (mean over contrasts)
+#   bm_fdr_any_list / _univ        genes with BH-adjusted p < 0.05 in at least one contrast
 # Output columns n_SCI / n_diff are the sizes of the reference-series list and of the
 # difference-series list (the "bPACvsSCI" list of the first paper); n_any their union.
 #
@@ -69,7 +78,7 @@ opt <- parse_args(OptionParser(option_list = option_list))
 # ---------------------------------------------------------------- summary mode
 if (nzchar(opt$summarize)) {
   files <- list.files(opt$summarize, pattern = "\\.csv$", full.names = TRUE)
-  files <- files[basename(files) != "summary.csv"]
+  files <- files[!grepl("^summary", basename(files))]
   if (!length(files)) stop("no CSV files in ", opt$summarize)
   df <- do.call(rbind, lapply(files, read.csv, stringsAsFactors = FALSE))
   paper <- numeric(0)
@@ -99,6 +108,30 @@ if (nzchar(opt$summarize)) {
   print(out, row.names = FALSE)
   write.csv(out, file.path(opt$summarize, "summary.csv"), row.names = FALSE)
   cat("\nwritten", file.path(opt$summarize, "summary.csv"), "\n")
+  if ("bm_p05_list_vsref" %in% names(df)) {
+    ma <- df[df$method == "masigpro_nb" & !is.na(df$bm_p05_list_vsref), ]
+    bk <- do.call(rbind, lapply(unique(ma$area), function(ar) {
+      d <- ma[ma$area == ar, ]; o <- d[d$perm == 0, ]; p <- d[d$perm > 0, ]
+      data.frame(area = ar, n_perm = nrow(p),
+                 obs_n_diff = o$n_diff[1], perm_n_diff_mean = round(mean(p$n_diff), 1),
+                 obs_p05_list_vsref = round(o$bm_p05_list_vsref[1], 3),
+                 perm_p05_list_vsref_mean = round(mean(p$bm_p05_list_vsref), 3),
+                 perm_p05_list_vsref_max = round(max(p$bm_p05_list_vsref), 3),
+                 p05_univ_vsref_obs = round(o$bm_p05_univ_vsref[1], 3),
+                 perm_p05_univ_vsref_mean = round(mean(p$bm_p05_univ_vsref), 3),
+                 obs_p05_list_vsbase = round(o$bm_p05_list_vsbase[1], 3),
+                 perm_p05_list_vsbase_mean = round(mean(p$bm_p05_list_vsbase), 3),
+                 obs_fdr_any_list = o$bm_fdr_any_list[1],
+                 perm_fdr_any_list_mean = round(mean(p$bm_fdr_any_list), 1),
+                 perm_fdr_any_list_max = max(p$bm_fdr_any_list),
+                 obs_fdr_any_univ = o$bm_fdr_any_univ[1],
+                 perm_fdr_any_univ_mean = round(mean(p$bm_fdr_any_univ), 1))
+    }))
+    cat("\nConcordance benchmark (masigpro_nb bPACvsSCI list vs pairwise edgeR exactTest on the same labels).\n",
+        "Real labels (obs_) against shuffled labels (perm_): how much enrichment selection alone gives.\n\n", sep = "")
+    print(bk, row.names = FALSE)
+    write.csv(bk, file.path(opt$summarize, "summary_benchmark.csv"), row.names = FALSE)
+  }
   quit(save = "no", status = 0)
 }
 
@@ -190,6 +223,50 @@ run_edger <- function(cnt_u, normf, libsize, d) {
 
 na_row <- function() list(n_pvector = NA_real_, lists = list())
 
+BM_NAMES <- c("bm_p05_list_vsref", "bm_p05_univ_vsref", "bm_p05_list_vsbase", "bm_p05_univ_vsbase",
+              "bm_fdr_any_list", "bm_fdr_any_univ")
+
+# pairwise edgeR exactTest contrasts on the (possibly shuffled) labels; uses cnt_u / normf / libsize
+# of the current area (globals set in the area loop)
+benchmark <- function(diff_genes, mp) {
+  base <- opt$baseline_group
+  cond <- ifelse(mp$group == base, base, paste(mp$group, mp$time, sep = "_"))
+  dge <- DGEList(counts = cnt_u[, mp$sample, drop = FALSE], group = factor(cond),
+                 lib.size = libsize[mp$sample], norm.factors = normf[mp$sample])
+  dge <- estimateDisp(dge)
+  lv <- levels(dge$samples$group)
+  series <- unique(mp$group[mp$group != base])
+  ref <- intersect(group_order, series)[1]
+  if (is.na(ref)) ref <- series[1]
+  times <- sort(unique(mp$time[mp$group != base]))
+  pairs_base <- list(); pairs_ref <- list()
+  for (s in series) for (t in times) {
+    l2 <- paste(s, t, sep = "_")
+    if (base %in% lv && l2 %in% lv) pairs_base[[length(pairs_base) + 1]] <- c(base, l2)
+  }
+  for (s in setdiff(series, ref)) for (t in times) {
+    l1 <- paste(ref, t, sep = "_"); l2 <- paste(s, t, sep = "_")
+    if (l1 %in% lv && l2 %in% lv) pairs_ref[[length(pairs_ref) + 1]] <- c(l1, l2)
+  }
+  pfun <- function(pr) { p <- exactTest(dge, pair = pr)$table$PValue; names(p) <- rownames(dge); p }
+  P_base <- lapply(pairs_base, pfun)
+  P_ref <- lapply(pairs_ref, pfun)
+  genes <- intersect(diff_genes, rownames(dge))
+  share <- function(P, g) {
+    if (!length(P) || !length(g)) return(NA_real_)
+    mean(vapply(P, function(p) mean(p[g] < 0.05, na.rm = TRUE), numeric(1)))
+  }
+  allP <- c(P_base, P_ref)
+  fdr_any <- function(g) {
+    if (!length(allP) || !length(g)) return(NA_real_)
+    hit <- Reduce(`|`, lapply(allP, function(p) p.adjust(p, "BH")[g] < 0.05))
+    sum(hit, na.rm = TRUE)
+  }
+  c(bm_p05_list_vsref = share(P_ref, genes), bm_p05_univ_vsref = share(P_ref, rownames(dge)),
+    bm_p05_list_vsbase = share(P_base, genes), bm_p05_univ_vsbase = share(P_base, rownames(dge)),
+    bm_fdr_any_list = fdr_any(genes), bm_fdr_any_univ = fdr_any(rownames(dge)))
+}
+
 set.seed(opt$seed)
 for (a in areas) {
   cpm <- read_tab(file.path(opt$tmm_dir, a, "tmm_cpm.tsv"))
@@ -224,18 +301,24 @@ for (a in areas) {
     mp$group <- m$group[perms[[i]]]
     d <- build_design(mp, opt$baseline_group, group_order, opt$degree)
     if (!is.null(d$skip)) return(NULL)
-    one <- function(method, expr_fun) {
+    one <- function(method, expr_fun, bench = FALSE) {
       r <- tryCatch(expr_fun(), error = function(e) {
         message("[", method, " perm ", i - 1, "] ", conditionMessage(e)); na_row() })
+      bm <- setNames(rep(NA_real_, length(BM_NAMES)), BM_NAMES)
+      if (bench && !is.na(r$n_pvector))
+        bm <- tryCatch(benchmark(unlist(r$lists[grepl("vs", names(r$lists))]), mp),
+                       error = function(e) {
+                         message("[benchmark perm ", i - 1, "] ", conditionMessage(e)); bm })
       if (i == 1 && length(r$lists))
         for (cn in names(r$lists)) write_list(r$lists[[cn]], a, method, cn)
       sz <- if (length(r$lists)) list_sizes(r$lists) else c(n_SCI = 0, n_diff = 0, n_any = 0)
       if (is.na(r$n_pvector)) sz[] <- NA_real_
-      data.frame(set = opt$name, area = a, perm = i - 1, method = method,
-                 n_universe = length(tested), n_pvector = r$n_pvector,
-                 n_SCI = sz[["n_SCI"]], n_diff = sz[["n_diff"]], n_any = sz[["n_any"]])
+      cbind(data.frame(set = opt$name, area = a, perm = i - 1, method = method,
+                       n_universe = length(tested), n_pvector = r$n_pvector,
+                       n_SCI = sz[["n_SCI"]], n_diff = sz[["n_diff"]], n_any = sz[["n_any"]]),
+            as.data.frame(as.list(bm)))
     }
-    rbind(one("masigpro_nb",  function() run_ma(expr, d, f_test = FALSE)),
+    rbind(one("masigpro_nb",  function() run_ma(expr, d, f_test = FALSE), bench = TRUE),
           one("masigpro_nbf", function() run_ma(expr, d, f_test = TRUE)),
           one("edger_ql",     function() run_edger(cnt_u, normf, libsize, d)))
   }, mc.cores = opt$cores)

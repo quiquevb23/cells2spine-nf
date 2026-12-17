@@ -4,7 +4,7 @@
 # (scripts/permutation_endtoend.R). Run from the root of the clone that holds results/singleinput_full:
 #   mkdir -p logs; sbatch scripts/run_permutation_endtoend.sbatch
 # Needs the old universe files on the HPC (default ~/old_masigpro/MaSigPro_areas_caudal/roi_<area>/
-# initial_filtered_genes_<area>.txt); override with UNIVERSE_DIR=... and NPERM=...
+# initial_filtered_genes_<area>.txt); override with UNIVERSE_DIR=..., NPERM=... and OUT=...
 # Afterwards (any node, light):
 #   singularity exec $IMG Rscript scripts/permutation_endtoend.R --summarize results/permutation_endtoend \
 #     --paper_n Dorsal_gm=147,Medial_gm=63,Ventral_gm=139
@@ -25,7 +25,7 @@ FULL=results/singleinput_full/timecourse/masigpro_expression
 SHEET=assets/configs/samplesheet_l3_full.csv
 UNIVERSE_DIR=${UNIVERSE_DIR:-$HOME/old_masigpro/MaSigPro_areas_caudal}
 NPERM=${NPERM:-20}
-OUT=results/permutation_endtoend
+OUT=${OUT:-results/permutation_endtoend}
 IMG=$(readlink -f singularity_build_tmp/cache/ghcr.io-quiquevb23-cells2spine-r-enrichment-latest.img)
 
 echo "area $A  universe $UNIVERSE_DIR  nperm $NPERM"
