@@ -197,7 +197,7 @@ one_run <- function(src, m, theta, spike) {
         fit <- glmFit(y, X, dispersion = y$trended.dispersion)
         glmLRT(fit, coef = 2:ncol(X))$table$PValue
       }
-    }, error = function(e) NULL)
+    }, error = function(e) { message("[edgeR error] ", conditionMessage(e)); NULL })
     if (is.null(p)) return(na)
     names(p) <- rownames(cnt)
     padj <- p.adjust(p, "BH")
@@ -276,7 +276,8 @@ for (a in areas) {
     mp <- m
     mp$time  <- m$time[perms[[i]]]
     mp$group <- m$group[perms[[i]]]
-    one_run(src, mp, theta, spikes[[i]])
+    tryCatch(one_run(src, mp, theta, spikes[[i]]),
+             error = function(e) { message("[one_run error, perm ", i - 1, "] ", conditionMessage(e)); NULL })
   }, mc.cores = opt$cores)
   for (i in seq_along(res)) {
     r <- res[[i]]
