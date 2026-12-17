@@ -8,6 +8,7 @@
 #   VARIANT=edger_lrt sbatch --array=0,1 scripts/run_permutation_pvector.sbatch  # edgeR chi-square LRT
 #   VARIANT=edger_ql  sbatch --array=0,1 scripts/run_permutation_pvector.sbatch  # edgeR QL F test
 # Spike-in power control (known time effect on SPIKE genes after each shuffle, LFC = log2FC at last time):
+#   NPERM=1000 OUT_SUFFIX=_n1000 VARIANT=edger_ql sbatch --array=0 scripts/run_permutation_pvector.sbatch  # long null, tail check
 #   SPIKE=200 LFC=1 VARIANT=edger_ql sbatch --array=0,1 scripts/run_permutation_pvector.sbatch
 # (results go to results/permutation_pvector_<variant>_spike<SPIKE>_lfc<LFC>)
 # Afterwards (any node, light):
@@ -34,6 +35,7 @@ OUT=results/permutation_pvector
 SPIKE=${SPIKE:-0}
 LFC=${LFC:-1}
 [ "$SPIKE" != "0" ] && OUT=${OUT}_spike${SPIKE}_lfc${LFC}
+OUT=${OUT}${OUT_SUFFIX:-}      # e.g. OUT_SUFFIX=_n1000 keeps a long-null run apart
 NPERM=${NPERM:-10}
 IMG=$(readlink -f singularity_build_tmp/cache/ghcr.io-quiquevb23-cells2spine-r-enrichment-latest.img)
 

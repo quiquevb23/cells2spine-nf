@@ -42,9 +42,13 @@
 # Then summarise all sets:
 #   Rscript scripts/permutation_pvector.R --summarize results/permutation_pvector
 #
+# Tail of the null: use many shuffles for the edgeR variants (fast), e.g. --nperm 1000. The summary
+# prints perm_frac_any_hit (should be <= Q) and writes outlier_shuffles.csv (shuffled labels of the
+# shuffles with >= --outlier_min hits) so they can be traced to sample structure.
 # Output <outdir>/<name>.csv: set, area, perm (0 = real labels), variant, theta, n_genes, n_fdr
 # (genes with BH-adjusted p < Q), frac_p05 (share of genes with raw p < 0.05; 0.05 if calibrated),
-# spike_n, spike_lfc, n_spiked_called, n_fdr_nonspiked (spike columns only filled when spiking).
+# spike_n, spike_lfc, n_spiked_called, n_fdr_nonspiked (spike columns only filled when spiking), n_overlap (samples that kept their real group+time),
+# assign (shuffled sample:group:time labels).
 
 suppressPackageStartupMessages({
   library(optparse)
@@ -82,6 +86,8 @@ option_list <- list(
   make_option("--seed", type = "integer", default = 1),
   make_option("--cores", type = "integer", default = 1),
   make_option("--outdir", type = "character", default = "results/permutation_pvector"),
+  make_option("--outlier_min", type = "integer", default = 100,
+              help = "summary mode: list shuffles with at least this many FDR hits"),
   make_option("--summarize", type = "character", default = "",
               help = "folder with the per-set CSVs: print the comparison and exit")
 )
@@ -107,7 +113,13 @@ if (nzchar(opt$summarize)) {
       obs_n_fdr = round(mean(d$n_fdr[d$perm == 0]), 1),
       perm_n_fdr_mean = round(mean(d$n_fdr[d$perm > 0]), 1),
       perm_n_fdr_min = min(d$n_fdr[d$perm > 0]),
+      perm_n_fdr_median = median(d$n_fdr[d$perm > 0]),
+      perm_n_fdr_q95 = unname(quantile(d$n_fdr[d$perm > 0], 0.95, na.rm = TRUE)),
       perm_n_fdr_max = max(d$n_fdr[d$perm > 0]),
+      n_perm = sum(d$perm > 0 & !is.na(d$n_fdr)),
+      # under a calibrated BH, P(>= 1 FDR hit) on a complete null should be <= Q (0.05)
+      perm_frac_any_hit = round(mean(d$n_fdr[d$perm > 0] >= 1, na.rm = TRUE), 3),
+      perm_frac_ge100 = round(mean(d$n_fdr[d$perm > 0] >= 100, na.rm = TRUE), 3),
       obs_frac_p05 = round(mean(d$frac_p05[d$perm == 0]), 3),
       perm_frac_p05 = round(mean(d$frac_p05[d$perm > 0]), 3))
     if (spiked) {
@@ -126,6 +138,18 @@ if (nzchar(opt$summarize)) {
   print(out, row.names = FALSE)
   write.csv(out, file.path(opt$summarize, "summary.csv"), row.names = FALSE)
   cat("\nwritten", file.path(opt$summarize, "summary.csv"), "\n")
+  # outlier shuffles (>= --outlier_min FDR hits): who is in which shuffled group, and how many
+  # samples kept their real label. n_overlap near 15 would mean real signal leaked in.
+  if ("assign" %in% names(df)) {
+    ol <- df[df$perm > 0 & !is.na(df$n_fdr) & df$n_fdr >= opt$outlier_min, ]
+    if (nrow(ol)) {
+      ol <- ol[order(-ol$n_fdr), c("set", "area", "variant", "perm", "n_fdr", "n_overlap", "assign")]
+      cat(sprintf("\nOutlier shuffles (n_fdr >= %d): %d\n", opt$outlier_min, nrow(ol)))
+      write.csv(ol, file.path(opt$summarize, "outlier_shuffles.csv"), row.names = FALSE)
+      print(ol[, c("set", "area", "variant", "perm", "n_fdr", "n_overlap")], row.names = FALSE)
+      cat("written", file.path(opt$summarize, "outlier_shuffles.csv"), "(has the full assignment)\n")
+    } else cat(sprintf("\nNo shuffle with >= %d FDR hits.\n", opt$outlier_min))
+  }
   quit(save = "no", status = 0)
 }
 
@@ -284,11 +308,16 @@ for (a in areas) {
     if (inherits(r, "try-error") || is.null(r))
       r <- c(n_fdr = NA_real_, frac_p05 = NA_real_, n_spiked_called = NA_real_,
              n_fdr_nonspiked = NA_real_)
+    pg <- m$group[perms[[i]]]; pt <- m$time[perms[[i]]]
     rows[[length(rows) + 1]] <- data.frame(
       set = opt$name, area = a, perm = i - 1, variant = opt$variant, theta = theta,
       n_genes = nrow(cpm), n_fdr = r[["n_fdr"]], frac_p05 = r[["frac_p05"]],
       spike_n = length(spikes[[i]]), spike_lfc = opt$spike_lfc,
-      n_spiked_called = r[["n_spiked_called"]], n_fdr_nonspiked = r[["n_fdr_nonspiked"]])
+      n_spiked_called = r[["n_spiked_called"]], n_fdr_nonspiked = r[["n_fdr_nonspiked"]],
+      # shuffled label of every sample (sample:group:time) and how many samples kept their real
+      # (group, time): lets outlier shuffles be traced to sample structure (flagged samples, batch)
+      n_overlap = sum(pg == m$group & pt == m$time),
+      assign = paste(sprintf("%s:%s:%s", m$sample, pg, pt), collapse = ";"))
   }
 }
 out <- do.call(rbind, rows)
