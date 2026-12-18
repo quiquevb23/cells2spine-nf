@@ -1,7 +1,7 @@
 {
   "organism": "rat",
   "ref_level": "l3",
-  "single_cell_ref": "/storage/gge/Quique/Cells2SpineData/full_exp/single-cell/runs_joined/joined/adata_combined.h5ad",
+  "single_cell_ref": "/path/to/single_cell_reference.h5ad",
   "input": "assets/configs/samplesheet_l3_full.csv",
   "ref_label": "celltypes_l3_tabulae",
   "condition_order": [
