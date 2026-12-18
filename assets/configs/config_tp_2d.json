@@ -1,7 +1,7 @@
 {
   "organism": "mouse",
   "ref_level": "l3",
-  "single_cell_ref": "/storage/gge/Quique/TabulaeParalytica/prepared/single_cell/tabulae_paralytica_ref.h5ad",
+  "single_cell_ref": "/path/to/tabulae_paralytica/single_cell/tabulae_paralytica_ref.h5ad",
   "input": "assets/datasets/tabulae_paralytica/samplesheet_tp_2d.csv",
   "ref_label": "celltype_l3",
   "ref_counts_layer": "X",

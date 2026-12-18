@@ -53,8 +53,14 @@ at start-up so each run can be checked before any job is submitted.
 
 ## Quick start
 
-Requirements: [Nextflow](https://www.nextflow.io/) ≥ 24.04 (and Java 17+, which Nextflow needs), plus
-Docker or Singularity/Apptainer for real runs. The stub test below needs only Nextflow.
+Requirements: [Nextflow](https://www.nextflow.io/) (developed and tested with 25.10.2; the config requires
+≥ 24.04), which needs Java 17 or newer, plus Docker or Singularity/Apptainer for real runs. The stub test
+below needs only Nextflow. If you have neither yet:
+
+```bash
+sudo apt install -y openjdk-17-jre-headless      # or: conda install -c conda-forge openjdk=17
+curl -s https://get.nextflow.io | bash && mv nextflow ~/bin/   # then make sure ~/bin is on your PATH
+```
 
 **1. Check that it works on your machine (no data, no containers).** This is the same
 test that CI runs on every push:
@@ -68,7 +74,10 @@ nextflow run main.nf -stub-run -profile stub \
 ```
 
 Stub mode replaces every tool with a placeholder that creates the expected output files, so it checks
-the wiring (channels, contrasts, process connections) and not the statistics. The first run downloads
+the wiring (channels, contrasts, process connections) and not the statistics. The test inputs in
+`tests/fixtures/` come with the clone and are empty placeholder files that the stub never reads. The test
+samplesheet has two time points, so the time-course analysis (maSigPro, which needs at least three) is
+skipped. The first run downloads
 the `nf-schema` plugin, so it needs internet access.
 
 **2. Run on your data.**
@@ -91,8 +100,10 @@ per process label.
 Parameters are validated against `nextflow_schema.json` before anything runs, so a wrong type, a missing
 required parameter or a missing path stops the run with a message (`nextflow run main.nf --help` lists
 them). Four parameters are required: `input` (samplesheet), `single_cell_ref`, `ref_label` and
-`organism` (`rat`, `mouse` or `human`). Working examples are in `assets/configs/`; the config and
-samplesheet used by CI are in `tests/`.
+`organism` (`rat`, `mouse` or `human`). The configs and samplesheets in `assets/configs/` are templates
+from the Cells2Spine project: their data paths are placeholders (`/path/to/...`) that you replace with your
+own. The data themselves are not distributed with the repository. The config and samplesheet used by CI
+are in `tests/`.
 
 ## Input
 
@@ -117,8 +128,9 @@ and time-course clusters. The full folder layout is in [docs/pipeline.md](docs/p
 ## Testing and CI
 
 - **Stub-run CI** (`ci.yml`): on every push and pull request to `main`, GitHub Actions runs the whole
-  workflow in `-stub-run` mode with two configurations and small fixtures in `tests/`. This checks that
-  channels, contrasts and process wiring work end to end. It does not run the tools themselves.
+  workflow in `-stub-run` mode with two configurations and placeholder fixtures in `tests/`. This checks
+  that channels, contrasts and process wiring work end to end. It does not run the tools themselves, and
+  it does not exercise the time-course branch.
 - **Container builds** (`build-containers.yml`): CI builds the four images and publishes them to GHCR
   (`main` → `:latest`, other branches → `:<branch-name>`).
 - Unit-level tests (nf-test) are on the roadmap.
