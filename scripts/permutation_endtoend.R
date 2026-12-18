@@ -65,6 +65,12 @@ option_list <- list(
   make_option("--alfa", type = "double", default = 0.05),
   make_option("--rsq", type = "double", default = 0.4),
   make_option("--nperm", type = "integer", default = 20),
+  make_option("--shuffle", type = "character", default = "joint",
+              help = paste("joint = time and group shuffled together over all samples (null for every term);",
+                           "within_time = group labels shuffled only among the non-baseline samples of the same",
+                           "time point, time and baseline fixed (null for the series-difference terms only: the",
+                           "n_diff list is then the false-positive count for bPAC vs SCI; n_SCI and n_pvector keep",
+                           "their real time effects and are NOT null)")),
   make_option("--seed", type = "integer", default = 1),
   make_option("--save_perm_lists", action = "store_true", default = FALSE,
               help = "write the masigpro_nb gene lists of every permutation to <outdir>/perm_lists/"),
@@ -296,7 +302,17 @@ for (a in areas) {
   libsize <- colSums(cnt)
   cnt_u <- cnt[tested, , drop = FALSE]
 
-  perms <- c(list(seq_len(nrow(m))), replicate(opt$nperm, sample(nrow(m)), simplify = FALSE))
+  if (!opt$shuffle %in% c("joint", "within_time")) stop("--shuffle must be joint or within_time")
+  shuffle_idx <- function() {
+    if (opt$shuffle == "joint") return(sample(nrow(m)))
+    idx <- seq_len(nrow(m))
+    for (tt in unique(m$time)) {
+      s <- which(m$time == tt & m$group != opt$baseline_group)
+      if (length(s) > 1) idx[s] <- s[sample.int(length(s))]
+    }
+    idx
+  }
+  perms <- c(list(seq_len(nrow(m))), replicate(opt$nperm, shuffle_idx(), simplify = FALSE))
   res <- mclapply(seq_along(perms), function(i) {
     mp <- m
     mp$time <- m$time[perms[[i]]]
