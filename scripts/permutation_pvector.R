@@ -166,7 +166,8 @@ source(file.path(.this_dir, "..", "bin", "masigpro_utils.R"))   # read_meta, bui
 
 meta <- read_meta(opt$sample_metadata)
 group_order <- split_arg(opt$group_order)
-areas <- split_arg(opt$areas)
+areas <- trimws(strsplit(opt$areas, ",")[[1]])   # literal folder names (split_arg() would drop ALL_SPOTS)
+if (!length(areas) || !all(nzchar(areas))) stop("--areas is empty")
 dir.create(opt$outdir, recursive = TRUE, showWarnings = FALSE)
 
 read_tab <- function(path) {
