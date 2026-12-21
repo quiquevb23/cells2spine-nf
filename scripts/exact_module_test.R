@@ -161,6 +161,37 @@ for (key in names(stats_by)) {
   }
 }
 if (length(allrows)) res <- rbind(res, do.call(rbind, allrows))
+
+# every labeling, per area and summed over areas: which grouping of the animals gives the most extreme
+# signed statistic, and how it differs from the real one (animals moved between the groups)
+lab_rows <- list()
+for (key in names(stats_by)) {
+  ri <- real_key[[key]]
+  rset <- strsplit(ri, "+", fixed = TRUE)[[1]]
+  for (mod in names(stats_by[[key]])) {
+    vs <- stats_by[[key]][[mod]]
+    common <- Reduce(intersect, lapply(vs, names))
+    if (length(vs) > 1) vs[["ALL_AREAS"]] <- Reduce(`+`, lapply(vs, function(v) v[common]))
+    for (ar in names(vs)) {
+      v <- vs[[ar]]
+      moved <- vapply(names(v), function(k) {
+        l <- strsplit(k, "+", fixed = TRUE)[[1]]
+        to_o <- setdiff(l, rset); to_r <- setdiff(rset, l)
+        if (!length(to_o)) "real labeling" else
+          paste0(paste(to_o, collapse = ","), " -> ", opt$other, "; ", paste(to_r, collapse = ","), " -> ", opt$ref)
+      }, character(1))
+      lab_rows[[length(lab_rows) + 1]] <- data.frame(
+        area = ar, time = as.numeric(sub("^t", "", key)), module = mod,
+        bPAC_group = names(v), signed_stat = round(as.numeric(v), 3),
+        rank = rank(-as.numeric(v), ties.method = "min"), is_real = names(v) == ri,
+        change_vs_real = unname(moved), row.names = NULL)
+    }
+  }
+}
+labs <- do.call(rbind, lab_rows)
+labs <- labs[order(labs$time, labs$module, labs$area, labs$rank), ]
+names(labs)[names(labs) == "bPAC_group"] <- paste0(opt$other, "_group")
+write.csv(labs, file.path(opt$outdir, "all_labelings.csv"), row.names = FALSE)
 res$p_one_sided <- round(res$p_one_sided, 3)
 res$p_two_sided <- round(res$p_two_sided, 3)
 res <- res[order(res$time, res$module, res$area), ]
@@ -173,3 +204,13 @@ cat("rank_in_expected_dir = 1 means the real labeling is the most extreme of all
 cat("p_one_sided minimum = 1/n_labelings (0.05 with 3 + 3 animals).\n\n")
 print(res, row.names = FALSE)
 cat("\nwritten", file.path(opt$outdir, "exact_module_test.csv"), "\n")
+
+cat("\nAll labelings of the animals, combined score summed over areas (signed: higher = more as expected).\n")
+cat("change_vs_real: animals that would have to swap groups to get that labeling.\n")
+for (tt in sort(unique(labs$time))) {
+  sub_ <- labs[labs$time == tt & labs$module == "combined" & labs$area == "ALL_AREAS", ]
+  if (!nrow(sub_)) next
+  cat(sprintf("\n== time %g, ALL_AREAS combined\n", tt))
+  print(sub_[, c("rank", "signed_stat", "is_real", "change_vs_real")], row.names = FALSE)
+}
+cat("\nwritten", file.path(opt$outdir, "all_labelings.csv"), "(every area and module)\n")
