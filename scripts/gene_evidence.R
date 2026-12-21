@@ -163,7 +163,7 @@ pvf <- p.vector(mm, d$design, Q = opt$Q, MT.adjust = "BH", counts = TRUE, min.ob
 pv <- as.numeric(pvf$p.vector)
 if (length(pv) != nrow(mm)) stop("p.vector returned ", length(pv), " p-values for ", nrow(mm), " genes")
 names(pv) <- rownames(mm)
-k <- ncol(d$design$dis); n <- ncol(mm)
+k <- qr(cbind(1, as.matrix(d$design$dis)))$rank - 1; n <- ncol(mm)   # tested df
 pF <- pf(qchisq(pv, df = k, lower.tail = FALSE) / k, k, n - k - 1, lower.tail = FALSE)
 NBF <- list(p = pF, q_uni = p.adjust(pF, "BH"))
 

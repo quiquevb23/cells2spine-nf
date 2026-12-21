@@ -11,6 +11,10 @@
 #   NPERM=1000 OUT_SUFFIX=_n1000 VARIANT=edger_ql sbatch --array=0 scripts/run_permutation_pvector.sbatch  # long null, tail check
 #   SPIKE=200 LFC=1 VARIANT=edger_ql sbatch --array=0,1 scripts/run_permutation_pvector.sbatch
 # (results go to results/permutation_pvector_<variant>_spike<SPIKE>_lfc<LFC>)
+# Direct bPAC-vs-SCI tests (variants diff_edger_ql, diff_nb_f) with their own null and power control:
+#   SHUFFLE=within_time NPERM=400 VARIANT=diff_edger_ql sbatch --array=0 scripts/run_permutation_pvector.sbatch
+#   SHUFFLE=within_time SPIKE_TYPE=diff SPIKE=200 LFC=1 NPERM=50 VARIANT=diff_edger_ql sbatch --array=0 scripts/run_permutation_pvector.sbatch
+#   (SHUFFLE=within_time adds _within_time and SPIKE_TYPE=diff adds _diff to the output folder name)
 # Afterwards (any node, light):
 #   singularity exec $IMG Rscript scripts/permutation_pvector.R --summarize results/permutation_pvector
 #SBATCH --job-name=perm-pvector
@@ -35,6 +39,10 @@ OUT=results/permutation_pvector
 SPIKE=${SPIKE:-0}
 LFC=${LFC:-1}
 [ "$SPIKE" != "0" ] && OUT=${OUT}_spike${SPIKE}_lfc${LFC}
+SHUFFLE=${SHUFFLE:-joint}
+SPIKE_TYPE=${SPIKE_TYPE:-time}
+[ "$SHUFFLE" != "joint" ] && OUT=${OUT}_${SHUFFLE}
+[ "$SPIKE_TYPE" != "time" ] && OUT=${OUT}_${SPIKE_TYPE}
 OUT=${OUT}${OUT_SUFFIX:-}      # e.g. OUT_SUFFIX=_n1000 keeps a long-null run apart
 NPERM=${NPERM:-10}
 IMG=$(readlink -f singularity_build_tmp/cache/ghcr.io-quiquevb23-cells2spine-r-enrichment-latest.img)
@@ -55,5 +63,5 @@ singularity exec -B "$PWD" -B "$SENS_ROOT" "$IMG" \
     --name "${NAMES[$i]}" --tmm_dir "${DIRS[$i]}" \
     --sample_metadata "$SHEET" \
     --baseline_group healthy --group_order SCI,bPAC \
-    --variant "$VARIANT" --spike_n "$SPIKE" --spike_lfc "$LFC" --nperm "$NPERM" --cores "$SLURM_CPUS_PER_TASK" --seed $((i + 1)) \
+    --variant "$VARIANT" --spike_n "$SPIKE" --spike_lfc "$LFC" --spike_type "$SPIKE_TYPE" --shuffle "$SHUFFLE" --nperm "$NPERM" --cores "$SLURM_CPUS_PER_TASK" --seed $((i + 1)) \
     --outdir "$OUT"

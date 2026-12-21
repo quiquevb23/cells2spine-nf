@@ -26,6 +26,18 @@
 # edger_lrt vs edger_ql isolates the test statistic (asymptotic chi-square vs small-sample F);
 # everything else (counts, normalisation, design matrix, trended dispersion) is identical.
 #
+# Direct tests of the question the time course is used for (bPAC vs SCI, no filter step): a
+# JOINT test that the series-difference coefficients (columns "TimexbPAC", "Time2xbPAC", i.e. the
+# non-reference series) are all zero, 2 df with 3 timepoints (bPAC = SCI at every timepoint), BH across genes:
+#   diff_edger_ql  edgeR glmQLFit(robust) + glmQLFTest on the difference coefficients only
+#   diff_nb_f      maSigPro's NB GLM (theta fixed, as p.vector) full vs reduced (difference terms dropped),
+#                  F = (deviance difference / q) / Pearson dispersion of the full model, F(q, n - rank)
+# The matching null is --shuffle within_time (group labels shuffled only among the non-baseline samples
+# of the same time point; time and baseline fixed), because a joint shuffle also destroys the shared
+# injury effect. perm 0 (real labels) n_fdr = number of genes called bPAC vs SCI by that test.
+# Power: --spike_type diff multiplies the spiked genes by 2^--spike_lfc in the (post-shuffle) non-reference
+# series samples after the baseline, i.e. a known bPAC-vs-SCI difference at every timepoint.
+#
 # Spike-in power control (--spike_n > 0, permuted labels only): after each shuffle a random set
 # of --spike_n genes (mean CPM >= --spike_min_cpm) gets a known monotone time effect of
 # --spike_lfc log2 fold change at the last timepoint (linear in time, same in every non-baseline
@@ -60,7 +72,7 @@ suppressPackageStartupMessages({
   if (length(f)) dirname(normalizePath(f[1])) else "."
 })
 
-VARIANTS <- c("nb_fixed", "nb_est", "nb_f", "gaussian", "edger_lrt", "edger_ql")
+VARIANTS <- c("nb_fixed", "nb_est", "nb_f", "gaussian", "edger_lrt", "edger_ql", "diff_edger_ql", "diff_nb_f")
 
 option_list <- list(
   make_option("--name", type = "character", default = "", help = "label of this sample set"),
@@ -83,6 +95,12 @@ option_list <- list(
   make_option("--spike_min_cpm", type = "double", default = 5,
               help = "only genes with mean CPM >= this can be spiked"),
   make_option("--nperm", type = "integer", default = 10),
+  make_option("--shuffle", type = "character", default = "joint",
+              help = paste("joint = time and group shuffled together (null for every term) |",
+                           "within_time = group labels shuffled among the non-baseline samples of the same time",
+                           "(null for the series-difference terms; use with the diff_* variants)")),
+  make_option("--spike_type", type = "character", default = "time",
+              help = "time = monotone time effect in every non-baseline series | diff = bPAC-vs-SCI difference only"),
   make_option("--seed", type = "integer", default = 1),
   make_option("--cores", type = "integer", default = 1),
   make_option("--outdir", type = "character", default = "results/permutation_pvector"),
@@ -159,7 +177,9 @@ if (!nzchar(opt$name) || !nzchar(opt$tmm_dir) || !nzchar(opt$sample_metadata))
 if (!opt$variant %in% VARIANTS)
   stop("--variant must be one of: ", paste(VARIANTS, collapse = ", "))
 
-is_edger <- opt$variant %in% c("edger_lrt", "edger_ql")
+is_edger <- opt$variant %in% c("edger_lrt", "edger_ql", "diff_edger_ql")
+if (!opt$shuffle %in% c("joint", "within_time")) stop("--shuffle must be joint or within_time")
+if (!opt$spike_type %in% c("time", "diff")) stop("--spike_type must be time or diff")
 suppressPackageStartupMessages(library(maSigPro))
 if (opt$variant == "nb_est" || is_edger) suppressPackageStartupMessages(library(edgeR))
 source(file.path(.this_dir, "..", "bin", "masigpro_utils.R"))   # read_meta, build_design
@@ -196,6 +216,58 @@ spike_matrix <- function(M, genes, time, lfc) {
   M
 }
 
+# Columns of the maSigPro design that belong to the non-reference series (the difference terms)
+diff_cols <- function(d) {
+  oth <- d$series[-1]
+  cn <- colnames(d$design$dis)
+  out <- cn[vapply(cn, function(x) any(endsWith(x, oth)), logical(1))]
+  if (!length(out)) stop("no series-difference columns in the design (need >= 2 non-baseline series)")
+  out
+}
+
+# Known bPAC-vs-SCI difference: spiked genes x 2^lfc in the samples of the non-reference series
+# (labels of the possibly permuted metadata m; baseline samples untouched)
+apply_spike <- function(M, genes, m) {
+  if (!length(genes)) return(M)
+  if (opt$spike_type == "diff") {
+    oth <- setdiff(unique(m$group), c(opt$baseline_group, group_order[1]))
+    cols <- which(m$group %in% oth)
+    M[genes, cols] <- M[genes, cols, drop = FALSE] * 2^opt$spike_lfc
+    M
+  } else spike_matrix(M, genes, m$time, opt$spike_lfc)
+}
+
+# Shuffle: index vector idx; sample i gets the (time, group) labels of sample idx[i]
+shuffle_idx <- function(m) {
+  if (opt$shuffle == "joint") return(sample(nrow(m)))
+  idx <- seq_len(nrow(m))
+  for (tt in unique(m$time)) {
+    s <- which(m$time == tt & m$group != opt$baseline_group)
+    if (length(s) > 1) idx[s] <- s[sample.int(length(s))]
+  }
+  idx
+}
+
+# diff_nb_f: per-gene NB GLM (theta fixed) full vs reduced, F test with the Pearson dispersion of the full model
+nb_diff_F <- function(mm, d, theta) {
+  Xf <- cbind(1, as.matrix(d$design$dis))
+  dcn <- diff_cols(d)
+  keep <- !(colnames(d$design$dis) %in% dcn)
+  Xr <- Xf[, c(TRUE, keep), drop = FALSE]
+  q <- qr(Xf)$rank - qr(Xr)$rank
+  fam <- MASS::negative.binomial(theta)
+  p <- apply(mm, 1, function(y) {
+    f1 <- suppressWarnings(try(glm.fit(Xf, y, family = fam), silent = TRUE))
+    f0 <- suppressWarnings(try(glm.fit(Xr, y, family = fam), silent = TRUE))
+    if (inherits(f1, "try-error") || inherits(f0, "try-error") || !f1$converged || !f0$converged) return(NA_real_)
+    phi <- sum(f1$weights * f1$residuals^2) / f1$df.residual
+    if (!is.finite(phi) || phi <= 0) return(NA_real_)
+    pf(max(f0$deviance - f1$deviance, 0) / q / phi, q, f1$df.residual, lower.tail = FALSE)
+  })
+  names(p) <- rownames(mm)
+  p
+}
+
 # One test run. `src` is a list: cpm (genes x samples, TMM-CPM, unrounded), counts (raw pseudobulk
 # counts, same genes/samples; edgeR variants) and normf (TMM factors); m carries the (possibly
 # permuted) time / group labels; spike is NULL or a character vector of spiked gene names.
@@ -209,13 +281,16 @@ one_run <- function(src, m, theta, spike) {
 
   if (is_edger) {
     cnt <- src$counts
-    if (length(spike)) cnt <- spike_matrix(cnt, spike, m$time, lfc)
+    cnt <- apply_spike(cnt, spike, m)
     cnt <- cnt[, smp, drop = FALSE]
     X <- cbind(`(Intercept)` = 1, as.matrix(d$design$dis))
     y <- DGEList(counts = cnt, norm.factors = src$normf[smp])
     y <- estimateDisp(y, X)
     p <- tryCatch({
-      if (opt$variant == "edger_ql") {
+      if (opt$variant == "diff_edger_ql") {
+        fit <- glmQLFit(y, X, robust = TRUE)
+        glmQLFTest(fit, coef = which(colnames(X) %in% diff_cols(d)))$table$PValue
+      } else if (opt$variant == "edger_ql") {
         fit <- glmQLFit(y, X, robust = TRUE)
         glmQLFTest(fit, coef = 2:ncol(X))$table$PValue
       } else {
@@ -230,10 +305,17 @@ one_run <- function(src, m, theta, spike) {
     pv <- p
     n_fdr <- length(called)
   } else {
-    M <- src$cpm
-    if (length(spike)) M <- spike_matrix(M, spike, m$time, lfc)
+    M <- apply_spike(src$cpm, spike, m)
     mm <- if (opt$variant == "gaussian") log2(M + 1) else round(M)
     mm <- mm[, smp, drop = FALSE]
+    if (opt$variant == "diff_nb_f") {
+      pv <- nb_diff_F(mm, d, theta)
+      padj <- p.adjust(pv, "BH")
+      called <- names(pv)[!is.na(padj) & padj < opt$Q]
+      return(c(n_fdr = length(called), frac_p05 = mean(pv < 0.05, na.rm = TRUE),
+               n_spiked_called = if (length(spike)) sum(called %in% spike) else NA_real_,
+               n_fdr_nonspiked = if (length(spike)) sum(!called %in% spike) else NA_real_))
+    }
     fit <- tryCatch(
       if (opt$variant == "gaussian")
         p.vector(mm, d$design, Q = opt$Q, MT.adjust = "BH", counts = FALSE,
@@ -250,7 +332,7 @@ one_run <- function(src, m, theta, spike) {
     if (opt$variant == "nb_f") {
       # anova(..., test = "Chisq") scaled the deviance difference by the Pearson dispersion
       # and compared it to chi-square(k). Same statistic, F reference distribution instead.
-      k <- ncol(d$design$dis)
+      k <- qr(cbind(1, as.matrix(d$design$dis)))$rank - 1   # tested df (design can be rank deficient)
       stat <- qchisq(pv, df = k, lower.tail = FALSE)
       pv <- pf(stat / k, k, ncol(mm) - k - 1, lower.tail = FALSE)
       names(pv) <- rownames(mm)
@@ -286,13 +368,13 @@ for (a in areas) {
     src$normf <- setNames(calcNormFactors(DGEList(counts = cnt))$samples$norm.factors, colnames(cnt))
   }
   theta <- switch(opt$variant, nb_fixed = opt$theta,
-                  nb_est = estimate_theta(round(cpm), m), nb_f = opt$theta, NA_real_)
+                  nb_est = estimate_theta(round(cpm), m), nb_f = opt$theta, diff_nb_f = opt$theta, NA_real_)
   cat(sprintf("[%s | %s | %s] %d genes x %d samples; theta = %s; %d permutations; spike_n = %d (lfc %g)\n",
               opt$name, a, opt$variant, nrow(cpm), ncol(cpm), format(theta), opt$nperm,
               opt$spike_n, opt$spike_lfc))
 
   # permutations (and spike sets) are drawn first (reproducible), then run in parallel
-  perms <- c(list(seq_len(nrow(m))), replicate(opt$nperm, sample(nrow(m)), simplify = FALSE))
+  perms <- c(list(seq_len(nrow(m))), replicate(opt$nperm, shuffle_idx(m), simplify = FALSE))
   eligible <- rownames(cpm)[rowMeans(cpm) >= opt$spike_min_cpm]
   spikes <- lapply(seq_along(perms), function(i) {
     if (opt$spike_n > 0 && i > 1) sample(eligible, min(opt$spike_n, length(eligible))) else NULL

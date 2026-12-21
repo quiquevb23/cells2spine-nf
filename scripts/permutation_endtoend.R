@@ -185,7 +185,7 @@ run_ma <- function(expr, d, f_test) {
     if (is.null(fit$dat) || nrow(fit$dat) != length(pv))
       stop("p.vector output has no 'dat' aligned with p.vector (fields: ",
            paste(names(fit), collapse = ","), ")")
-    k <- ncol(d$design$dis); n <- ncol(mat)
+    k <- qr(cbind(1, as.matrix(d$design$dis)))$rank - 1; n <- ncol(mat)   # tested df
     pF <- pf(qchisq(pv, df = k, lower.tail = FALSE) / k, k, n - k - 1, lower.tail = FALSE)
     padj <- p.adjust(pF, "BH")
     sel <- which(padj <= opt$Q)
