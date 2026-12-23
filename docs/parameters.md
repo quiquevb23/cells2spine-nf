@@ -150,7 +150,7 @@ Given as one object, all keys optional:
 "masigpro": {
   "areas": ["Dorsal_gm", "Medial_gm", "Ventral_gm"],
   "gene_lists": [],
-  "degree": 2, "Q": 0.05, "alfa": 0.05, "rsq": 0.4, "k": 9,
+  "degree": 2, "Q": 0.05, "alfa": 0.05, "rsq": 0.4, "k": 9, "test": "nb",
   "spot_min": 0.05, "ct_min": 0.02, "pseudocount": 0.0001
 }
 ```
@@ -164,6 +164,7 @@ Given as one object, all keys optional:
 | `alfa` | 0.05 | Significance level of the backward variable selection (`T.fit`). |
 | `rsq` | 0.4 | Minimum R^2 for a gene or cell type to be reported. |
 | `k` | 9 | Number of clusters of temporal profiles (expression only). |
+| `test` | `nb` | Global test of the first step for expression: `nb` is maSigPro's own negative-binomial chi-square test; `nb_f` refers the same statistic to an F distribution, which is more conservative with few replicates (the chi-square test treats the dispersion as known). |
 | `spot_min` | 0.05 | Abundance: weights below this proportion are set to 0 in each spot. |
 | `ct_min` | 0.02 | Abundance: cell types with mean proportion at or below this are dropped. |
 | `pseudocount` | 1e-4 | Abundance: added before the CLR transform. |

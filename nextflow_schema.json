@@ -187,6 +187,7 @@
             "alfa":        { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Significance level for T.fit (default 0.05)" },
             "rsq":         { "type": "number", "minimum": 0, "maximum": 1, "description": "R-squared cutoff for get.siggenes (default 0.4)" },
             "k":           { "type": "integer", "minimum": 1, "description": "Number of profile clusters (default 9)" },
+            "test":        { "type": "string", "enum": ["nb_f", "nb"], "description": "Global test of p.vector for expression: nb = maSigPro's original chi-square test (default), nb_f = the same statistic referred to an F distribution (more conservative with few samples)" },
             "spot_min":    { "type": "number", "minimum": 0, "description": "Min spot abundance (default 0.05)" },
             "ct_min":      { "type": "number", "minimum": 0, "description": "Min mean cell-type proportion kept (default 0.02)" },
             "pseudocount": { "type": "number", "exclusiveMinimum": 0, "description": "CLR pseudocount (default 1e-4)" }

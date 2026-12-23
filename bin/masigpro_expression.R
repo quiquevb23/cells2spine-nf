@@ -8,6 +8,9 @@
 #      library sizes / norm factors
 #   4. maSigPro on rounded TMM-CPM: negative-binomial GLM, degree 2,
 #      p.vector Q (BH), T.fit backward (alfa), get.siggenes R2 > rsq, vars = "groups"
+#      --test nb (default): maSigPro's original p.vector test (NB GLM, chi-square);
+#      --test nb_f: the same statistic referred to an F distribution (more conservative with few
+#      samples; see apply_nb_f in masigpro_utils.R)
 #   5. cluster each contrast's significant genes into temporal profiles
 # Design (series, shared baseline time zero, reference series) is auto-detected
 # from sample_metadata (sample, condition, time, group); see build_design().
@@ -41,6 +44,8 @@ option_list <- list(
   make_option("--Q", type = "double", default = 0.05),
   make_option("--alfa", type = "double", default = 0.05),
   make_option("--rsq", type = "double", default = 0.4),
+  make_option("--test", type = "character", default = "nb",
+              help = "Global test of p.vector: nb (maSigPro chi-square, default) or nb_f (F-test, more conservative)"),
   make_option("--k", type = "integer", default = 9, help = "Clusters per contrast"),
   make_option("--outdir", type = "character", default = "masigpro_expression")
 )
@@ -150,7 +155,10 @@ for (a in area_keys) {
   if (length(tested) < 2) { warning("fewer than 2 genes to test in ", a); next }
 
   expr <- round(cpm_all[tested, , drop = FALSE])
-  res <- run_masigpro(expr, d, counts = TRUE, Q = opt$Q, alfa = opt$alfa, rsq = opt$rsq)
+  if (!opt$test %in% c("nb_f", "nb")) stop("--test must be nb_f or nb")
+  cat("  global test:", opt$test, "\n")
+  writeLines(opt$test, file.path(adir, "global_test.txt"))
+  res <- run_masigpro(expr, d, counts = TRUE, Q = opt$Q, alfa = opt$alfa, rsq = opt$rsq, test = opt$test)
   sig <- write_masigpro_tables(res, adir, item = "gene")
 
   # temporal clusters per contrast

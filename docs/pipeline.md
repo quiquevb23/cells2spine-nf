@@ -248,7 +248,9 @@ shared time zero of every series and the first entry of `group_order` is the ref
 - **MASIGPRO_EXPRESSION** (`bin/masigpro_expression.R`, container r-enrichment). Per area:
   pseudobulk counts per sample, `filterByExpr` and TMM normalisation, then **maSigPro** on the
   rounded TMM-CPM with a negative-binomial GLM (degree 2, `p.vector` with BH `Q`, `T.fit`
-  backward with `alfa`, `get.siggenes` with R^2 > `rsq`). Significant genes are clustered into
+  backward with `alfa`, `get.siggenes` with R^2 > `rsq`). By default this is maSigPro's own
+  chi-square test (`test: nb`); `test: nb_f` refers the same statistic to an F distribution,
+  which is more conservative with few replicates. Significant genes are clustered into
   temporal profiles (`k`). Optional gene lists restrict the genes tested.
 - **MASIGPRO_ABUNDANCE** (`bin/masigpro_abundance.R`, one run for `rctd` and one for `cell2loc`).
   Per area: per-spot weights are turned into proportions (values below `spot_min` set to 0),

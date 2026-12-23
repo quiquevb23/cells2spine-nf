@@ -143,11 +143,13 @@ and time-course clusters. The full folder layout is in [docs/pipeline.md](docs/p
 
 ## Known limitations
 
-- **Time-course gene lists are exploratory.** In shuffled-label tests, the default maSigPro negative-binomial
-  global test (`p.vector`) was far too liberal: it called hundreds of genes significant after the sample
-  labels were permuted, while a test with a proper F-statistic stayed calibrated. Treat maSigPro gene lists as
-  hypotheses, not findings, until the calibrated test is the default. The permutation and spike-in scripts are
-  in `scripts/permutation_*.R`; the work is on the `replicate-variance` branch.
+- **Time-course gene lists are exploratory with few replicates.** maSigPro's global test (`p.vector`,
+  negative binomial) compares the deviance with a chi-square distribution, treating the dispersion as known.
+  With three replicates per group this is anti-conservative: in shuffled-label tests it called hundreds of genes
+  after the sample labels were permuted. The pipeline keeps maSigPro's test as the default (`masigpro.test: nb`)
+  so results match maSigPro; `masigpro.test: nb_f` refers the same statistic to an F distribution and stayed
+  calibrated in those tests. The permutation and spike-in scripts are in `scripts/permutation_*.R` on the
+  `replicate-variance` branch.
 - With fewer than three replicates per time point, maSigPro results were unstable across sample subsets.
 - Tested on a Slurm cluster with Singularity only; the Docker profile and cloud executors are untested on
   full data.
@@ -207,7 +209,6 @@ CI builds `main` as `:latest` and any other branch as `:<branch-name>`. To test 
 ## Roadmap
 
 - nf-test tests for the main modules
-- A calibrated default for the maSigPro global test (see [known limitations](#known-limitations))
 - Deposit the prepared public mouse dataset (Tabulae Paralytica) on Zenodo so the public example can be run
 - Cloud execution profiles (AWS Batch / Google Batch) and a Seqera Platform launch configuration
 - Move site-specific Slurm settings (account, QOS) into a separate config file

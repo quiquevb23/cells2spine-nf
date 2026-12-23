@@ -49,7 +49,7 @@ params.run_pairwise       = true    // per-contrast CSIDE / DEG_AREA / CT_GENE_E
 params.run_spatial_qc      = true    // spot QC report + plots (report only, never filters)
 params.run_timecourse     = true    // maSigPro (needs >= 3 timepoints and a group per sample)
 params.gene_list          = null    // legacy single gene list for maSigPro expression
-params.masigpro           = [:]     // {areas, gene_lists, degree, Q, alfa, rsq, k, spot_min, ct_min, pseudocount}
+params.masigpro           = [:]     // {areas, gene_lists, degree, Q, alfa, rsq, k, test, spot_min, ct_min, pseudocount}
 
 // Check params against nextflow_schema.json before deriving anything from them
 // (types, required inputs, existing paths, allowed values).
@@ -151,7 +151,7 @@ def geneLists = (mo('gene_lists', []) + (params.gene_list ? [params.gene_list] :
 def tcOpts = [
     baseline_group: params.baseline_group ?: '',
     group_order   : (params.group_order ?: []).join(','),
-    degree: mo('degree', 2), Q: mo('Q', 0.05), alfa: mo('alfa', 0.05), rsq: mo('rsq', 0.4), k: mo('k', 9),
+    degree: mo('degree', 2), Q: mo('Q', 0.05), alfa: mo('alfa', 0.05), rsq: mo('rsq', 0.4), k: mo('k', 9), test: mo('test', 'nb'),
     spot_min: mo('spot_min', 0.05), ct_min: mo('ct_min', 0.02), pseudocount: mo('pseudocount', 1e-4)
 ]
 def runTimecourse = params.run_timecourse && n_timepoints >= 3 && hasGroups

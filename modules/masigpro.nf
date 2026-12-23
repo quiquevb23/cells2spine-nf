@@ -17,7 +17,7 @@ process MASIGPRO_EXPRESSION {
     path sample_metadata         // CSV: sample,condition,time,group
     path gene_lists, stageAs: 'gene_lists/*'   // 0..n gene list files
     val  areas                   // list of delineation labels, or [] for whole sample
-    val  opts                    // map: baseline_group, group_order, degree, Q, alfa, rsq, k
+    val  opts                    // map: baseline_group, group_order, degree, Q, alfa, rsq, k, test
 
     output:
     path "masigpro_expression", emit: results
@@ -37,6 +37,7 @@ process MASIGPRO_EXPRESSION {
         ${area_arg} \\
         ${gene_arg} \\
         --degree ${opts.degree} --Q ${opts.Q} --alfa ${opts.alfa} --rsq ${opts.rsq} --k ${opts.k} \\
+        --test ${opts.test} \\
         --outdir masigpro_expression
     """
 

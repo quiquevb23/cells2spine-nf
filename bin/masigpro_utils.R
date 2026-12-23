@@ -88,13 +88,55 @@ describe_design <- function(d, meta) {
 }
 
 # -----------------------------------------------------------------------------
+# F-test correction of maSigPro's negative-binomial global test (test = "nb_f").
+# p.vector(counts = TRUE) compares the full and the intercept-only NB GLM with
+# anova(test = "Chisq"). For the NB family R estimates the dispersion from the Pearson
+# residuals (n - k - 1 residual df) and then treats that estimate as known, i.e. it
+# refers the scaled deviance difference to chi-square(k) instead of F(k, n - k - 1). With a
+# handful of samples this makes the p-values far too small: after shuffling the sample labels
+# hundreds of genes pass BH (see scripts/permutation_pvector.R). Here the same statistic is
+# referred to the F distribution: p_F = pf(qchisq(p, k, upper) / k, k, n - k - 1, upper).
+# p_F >= p_chi2 and the transformation is monotone, so BH on p_F selects a subset of the
+# genes maSigPro selected; SELEC is subset accordingly and T.fit / get.siggenes run unchanged.
+# k = tested df = rank of the design with intercept minus 1 (NOT the number of columns: the maSigPro
+# design can be rank deficient, e.g. 3 timepoints with a shared baseline give 5 columns but only 4 df,
+# and glm drops the redundant coefficient), n = samples.
+# -----------------------------------------------------------------------------
+apply_nb_f <- function(fit, k, n, Q, genes) {
+  p0 <- as.numeric(fit$p.vector)
+  nm <- names(fit$p.vector) %||% rownames(fit$p.vector)
+  if (is.null(nm) && length(p0) == length(genes)) nm <- genes
+  if (is.null(nm) || length(nm) != length(p0)) stop("apply_nb_f: cannot match p-values to genes")
+  if (n - k - 1 < 1) stop("apply_nb_f: no residual degrees of freedom (n = ", n, ", k = ", k, ")")
+  pf_ <- pf(qchisq(p0, df = k, lower.tail = FALSE) / k, k, n - k - 1, lower.tail = FALSE)
+  names(pf_) <- nm
+  padj <- p.adjust(pf_, method = "BH")
+  keep <- nm[!is.na(padj) & padj < Q]
+  fit$p_chisq    <- setNames(p0, nm)               # maSigPro's original p-values, kept for the tables
+  fit$p.vector   <- pf_
+  fit$p.adjusted <- padj
+  sel <- fit$SELEC
+  fit$SELEC <- if (is.null(sel)) sel else sel[rownames(sel) %in% keep, , drop = FALSE]
+  fit$i <- length(keep)
+  fit
+}
+
+# -----------------------------------------------------------------------------
 # Two-step maSigPro. counts = TRUE -> negative-binomial GLM, else gaussian.
 # Returns list(fit, tfit, sigs) with NULLs where a step had nothing to work on.
 # -----------------------------------------------------------------------------
-run_masigpro <- function(mat, d, counts, Q = 0.05, alfa = 0.05, rsq = 0.4) {
+run_masigpro <- function(mat, d, counts, Q = 0.05, alfa = 0.05, rsq = 0.4, test = "nb") {
   mat <- as.matrix(mat[, rownames(d$design$dis), drop = FALSE])
   min_obs <- min(6, ncol(mat))
   fit <- p.vector(mat, d$design, Q = Q, MT.adjust = "BH", counts = counts, min.obs = min_obs)
+  if (counts && identical(test, "nb"))
+    message("NOTE [maSigPro test = nb]: maSigPro's chi-square test treats the dispersion as known; with ",
+            ncol(mat) - qr(cbind(1, as.matrix(d$design$dis)))$rank, " residual df it can be anti-conservative. ",
+            "test = nb_f gives the more conservative F-test version.")
+  # counts = TRUE: replace maSigPro's NB chi-square p-values by the F-test p-values (see below)
+  if (counts && identical(test, "nb_f"))
+    fit <- apply_nb_f(fit, k = qr(cbind(1, as.matrix(d$design$dis)))$rank - 1, n = ncol(mat), Q = Q,
+                      genes = rownames(mat))
   if (is.null(fit$i) || fit$i == 0) return(list(fit = fit, tfit = NULL, sigs = NULL))
   tfit <- T.fit(fit, step.method = "backward", alfa = alfa)
   sigs <- tryCatch(get.siggenes(tfit, rsq = rsq, vars = "groups"),
@@ -114,6 +156,7 @@ write_masigpro_tables <- function(res, outdir, item = "gene") {
   pv <- data.frame(feature = rownames(res$fit$p.vector) %||% names(res$fit$p.vector),
                    p_value = as.numeric(res$fit$p.vector),
                    p_adj_BH = as.numeric(res$fit$p.adjusted))
+  if (!is.null(res$fit$p_chisq)) pv$p_value_nb_chisq <- as.numeric(res$fit$p_chisq)
   write.table(pv, file.path(outdir, "pvector_all.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
 
   if (is.null(res$tfit)) {
