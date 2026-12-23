@@ -31,5 +31,5 @@ for kind in spatial snrna; do
 done
 
 echo "spatial samples (expect 16): $(ls "$DEST/spatial"/*_matrix.mtx.gz | wc -l)"
-echo "snRNA-seq libraries (expect 16): $(ls "$DEST/snrna"/*_counts.csv.gz | wc -l)"
+echo "snRNA-seq libraries (expect 18): $(ls "$DEST/snrna"/*_counts.csv.gz | wc -l)"
 echo "done: $DEST"

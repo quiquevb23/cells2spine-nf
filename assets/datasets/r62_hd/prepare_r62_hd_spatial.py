@@ -109,7 +109,18 @@ def main():
 
     rows = []
     for gsm, (tp, wk, geno, rep) in SAMPLES.items():
-        sample = f"{geno}_{tp}_r{rep}"
+        # GEO file names carry the mouse id, capture area, timepoint and genotype, e.g.
+        # GSM8711468_1-6_D1_4wk_R62_matrix.mtx.gz or GSM8711459_1-p0-1_A1_NT_matrix.mtx.gz;
+        # check them against the assumed GSM order and use the mouse id in the sample name
+        # (the same mice are in the snRNA-seq reference, sample column there)
+        mx = os.path.basename(pick(a.geo_dir, gsm, "_matrix.mtx.gz"))
+        tok = mx[: -len("_matrix.mtx.gz")].split("_")
+        mouse = tok[1]
+        f_geno = tok[-1]
+        f_tp = "P0" if "p0" in mouse.lower() else tok[-2]
+        if f_geno != geno or f_tp != tp:
+            raise SystemExit(f"{gsm}: file says {f_tp} {f_geno}, expected {tp} {geno} ({mx})")
+        sample = f"{geno}_{tp}_{mouse}"
         for suf in ("_matrix.mtx.gz", "_barcodes.tsv.gz", "_features.tsv.gz", "_tissue_positions_list.csv.gz",
                     "_scalefactors_json.json.gz", "_tissue_hires_image.png.gz", "_tissue_lowres_image.png.gz"):
             pick(a.geo_dir, gsm, suf)
@@ -123,7 +134,7 @@ def main():
         A.write_h5ad(path)
         print(f"{sample}: {A.n_obs} in-tissue spots, {A.n_vars} genes -> {path}", flush=True)
         rows.append({"sample": sample, "condition": f"{geno}_{tp}", "time": wk, "group": geno,
-                     "h5ad": os.path.abspath(path)})
+                     "h5ad": os.path.abspath(path), "mouse": mouse})
     if not a.check:
         sheet = os.path.join(a.out_dir, "samplesheet_r62_hd.csv")
         pd.DataFrame(rows).to_csv(sheet, index=False)
