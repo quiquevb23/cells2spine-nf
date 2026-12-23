@@ -81,7 +81,7 @@ def build(geo_dir, gsm, sample):
     A = ad.AnnData(X.astype(np.float32))
     A.obs_names = pd.Index(bc)
     names = feat[1] if feat.shape[1] > 1 else feat[0]
-    A.var_names = pd.Index(names.astype(str))
+    A.var_names = pd.Index(names.astype(str).values)          # plain index (the column is named 1)
     A.var["gene_ids"] = feat[0].astype(str).values
     A.var_names_make_unique()
     A.layers["counts"] = A.X.copy()
