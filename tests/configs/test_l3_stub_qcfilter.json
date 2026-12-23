@@ -1,0 +1,21 @@
+{
+  "input": "tests/fixtures/samplesheet_stub_obskey.csv",
+  "organism": "rat",
+  "ref_level": "l3",
+  "single_cell_ref": "tests/fixtures/ref/test_ref.h5ad",
+  "ref_label": "celltypes_l3_tabulae",
+  "condition_order": [
+    "SCI_10d",
+    "healthy"
+  ],
+  "cutoff_celltypes": 0,
+  "areas": [
+    "Dorsal_gm",
+    "Ventral_gm"
+  ],
+  "masked_celltypes": "Astrocytes_Oligo,Microglia_Oligo,Microglia_low,VEL_V2a_Vsx2,junk,CSF_N",
+  "manual_celltypes": [],
+  "masigpro": {},
+  "delineation_obs_key": "manual_delineation",
+  "qc_mad": 3
+}

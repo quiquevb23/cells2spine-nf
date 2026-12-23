@@ -1,0 +1,13 @@
+sample,condition,time,group,spaceranger,h5ad,delineation
+sp21,healthy,0,healthy,,/path/to/spatial/sp21/outs/matrices/sp21_manual_delineation.h5ad,
+sp26,healthy,0,healthy,,/path/to/spatial/sp26/outs/matrices/sp26_manual_delineation.h5ad,
+sp24,SCI_10d,10,SCI,,/path/to/spatial/sp24/outs/matrices/sp24_manual_delineation.h5ad,
+sp29,SCI_10d,10,SCI,,/path/to/spatial/sp29/outs/matrices/sp29_manual_delineation.h5ad,
+sp17,SCI_30d,30,SCI,,/path/to/spatial/sp17/outs/matrices/sp17_manual_delineation.h5ad,
+sp27,SCI_30d,30,SCI,,/path/to/spatial/sp27/outs/matrices/sp27_manual_delineation.h5ad,
+sp20,bPAC_10d,10,bPAC,,/path/to/spatial/sp20/outs/matrices/sp20_manual_delineation.h5ad,
+sp25,bPAC_10d,10,bPAC,,/path/to/spatial/sp25/outs/matrices/sp25_manual_delineation.h5ad,
+sp30,bPAC_10d,10,bPAC,,/path/to/spatial/sp30/outs/matrices/sp30_manual_delineation.h5ad,
+sp18,bPAC_30d,30,bPAC,,/path/to/spatial/sp18/outs/matrices/sp18_manual_delineation.h5ad,
+sp23,bPAC_30d,30,bPAC,,/path/to/spatial/sp23/outs/matrices/sp23_manual_delineation.h5ad,
+sp28,bPAC_30d,30,bPAC,,/path/to/spatial/sp28/outs/matrices/sp28_manual_delineation.h5ad,

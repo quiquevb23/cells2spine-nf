@@ -30,19 +30,15 @@ params.outdir             = "./results"
 params.input              = null    // samplesheet CSV: sample,condition,time,group,spaceranger|h5ad,delineation
 params.ref_level          = null
 params.single_cell_ref    = null
-params.spatial_input      = null
-params.spatial_h5ad_glob  = "*.h5ad"
 params.ref_label          = null
 params.organism           = null      // rat | mouse | human: enrichment annotation (OrgDb, KEGG, Reactome)
 // params.ref_counts_layer: default "counts" set in nextflow.config (modules read it); layers[] name, "X" or "raw"
-params.conditions         = null
 params.condition_order    = []      // ordering of conditions; without groups: [test, ref]
 params.cutoff_celltypes   = 0
 params.delineation_obs_key = null   // null → no delineation extraction
 params.areas              = []      // empty → scripts fall back to WHOLE_SAMPLE / ALL_SPOTS
 params.masked_celltypes   = ""
 params.manual_celltypes   = []      // empty -> every cell type of the reference (after masking)
-params.sample_metadata    = []      // [{sample, condition, time, group}, ...]
 // Time-course design (see deriveContrasts below and masigpro_utils.R::build_design)
 params.baseline_group     = null    // group that is the shared time zero (e.g. healthy / SHAM)
 params.group_order        = []      // series order; the first is the maSigPro reference (e.g. SCI)
@@ -60,54 +56,41 @@ params.masigpro           = [:]     // {areas, gene_lists, degree, Q, alfa, rsq,
 validateParameters()
 
 // ---------------------------------------------------------------------------
-// Samples: from the samplesheet (--input) or, legacy, from sample_metadata +
-// spatial_input (<spatial_input>/<sample>/outs/matrices/<spatial_h5ad_glob>)
+// Samples: one samplesheet (--input), one row per spatial sample. Each row gives either a
+// Space Ranger outs/ folder or an h5ad, so the same config works for both kinds of data.
 // ---------------------------------------------------------------------------
 def blank = { v -> v == null || v == [] || v.toString().trim() == '' }
-def sheetRows = []          // [[sample, spaceranger | [], h5ad | [], delineation | []], ...]
-def meta
-if (params.input) {
-    if (params.sample_metadata) {
-        error "Give the samples either as a samplesheet (--input) or as sample_metadata in the config, not both"
-    }
-    def rows = samplesheetToList(params.input, "${projectDir}/assets/schema_input.json")
-    meta = rows.collect { r ->
-        def m = r[0]
-        [sample: m.sample, condition: m.condition,
-         time: blank(m.time) ? null : m.time, group: blank(m.group) ? null : m.group]
-    }
-    sheetRows = rows.collect { r ->
-        def m = r[0]; def sr = r[1]; def h5 = r[2]; def dl = r[3]
-        if (blank(sr) == blank(h5)) {
-            error "samplesheet, sample '${m.sample}': give exactly one of 'spaceranger' (Space Ranger outs/) or 'h5ad'"
-        }
-        [m.sample, blank(sr) ? [] : sr, blank(h5) ? [] : h5, blank(dl) ? [] : dl]
-    }
-    def nDelin = sheetRows.count { it[3] }
-    if (nDelin && nDelin != sheetRows.size()) {
-        error "samplesheet: 'delineation' is set for ${nDelin} of ${sheetRows.size()} samples; set it for all or none"
-    }
-    if (nDelin && params.delineation_obs_key) {
-        log.warn "delineation CSVs given in the samplesheet: delineation_obs_key '${params.delineation_obs_key}' is ignored"
-    }
-    if (!nDelin && params.delineation_obs_key && sheetRows.any { it[1] }) {
-        error "delineation_obs_key only works with h5ad inputs; for Space Ranger inputs give a delineation CSV per sample"
-    }
-} else {
-    meta = params.sample_metadata
-    if (!meta) {
-        error "No samples: give a samplesheet (--input samplesheet.csv) or sample_metadata in the config " +
-              "(pass the config with -params-file <json>, one dash)"
-    }
-    if (!params.spatial_input) {
-        error "sample_metadata needs spatial_input (or use a samplesheet with --input)"
-    }
+if (!params.input) {
+    error "No samples: give a samplesheet with --input samplesheet.csv (or \"input\" in the config passed with " +
+          "-params-file <json>, one dash). See docs/parameters.md"
 }
-// Areas: samplesheet inputs carry them in obs['manual_delineation'] (prepare_spatial.py)
-def delineationKey = params.input
-    ? ((sheetRows.any { it[3] } || params.delineation_obs_key) ? 'manual_delineation' : '')
-    : (params.delineation_obs_key ?: '')
-def h5adGlob = params.input ? '*.h5ad' : params.spatial_h5ad_glob
+def rows = samplesheetToList(params.input, "${projectDir}/assets/schema_input.json")
+def meta = rows.collect { r ->
+    def m = r[0]
+    [sample: m.sample, condition: m.condition,
+     time: blank(m.time) ? null : m.time, group: blank(m.group) ? null : m.group]
+}
+def sheetRows = rows.collect { r ->    // [[sample, spaceranger | [], h5ad | [], delineation | []], ...]
+    def m = r[0]; def sr = r[1]; def h5 = r[2]; def dl = r[3]
+    if (blank(sr) == blank(h5)) {
+        error "samplesheet, sample '${m.sample}': give exactly one of 'spaceranger' (Space Ranger outs/) or 'h5ad'"
+    }
+    [m.sample, blank(sr) ? [] : sr, blank(h5) ? [] : h5, blank(dl) ? [] : dl]
+}
+def nDelin = sheetRows.count { it[3] }
+if (nDelin && nDelin != sheetRows.size()) {
+    error "samplesheet: 'delineation' is set for ${nDelin} of ${sheetRows.size()} samples; set it for all or none"
+}
+if (nDelin && params.delineation_obs_key) {
+    log.warn "delineation CSVs given in the samplesheet: delineation_obs_key '${params.delineation_obs_key}' is ignored"
+}
+if (!nDelin && params.delineation_obs_key && sheetRows.any { it[1] }) {
+    error "delineation_obs_key only works with h5ad inputs; for Space Ranger inputs give a delineation CSV per sample"
+}
+
+// Areas: every sample is prepared by PREPARE_SPATIAL, which stores them in obs['manual_delineation']
+def delineationKey = (sheetRows.any { it[3] } || params.delineation_obs_key) ? 'manual_delineation' : ''
+def h5adGlob = '*.h5ad'
 
 def samples         = meta.collect { it.sample }
 def conditions_map  = meta.collect { "${it.sample}:${it.condition}" }
@@ -115,7 +98,7 @@ def timepoints      = meta.collect { it.time }.findAll { it != null }.unique()
 def n_timepoints    = timepoints.size()
 def withGroup       = meta.count { it.group }
 if (withGroup && withGroup != meta.size()) {
-    error "sample_metadata: 'group' is set for ${withGroup} of ${meta.size()} samples; set it for all or none"
+    error "samplesheet: 'group' is set for ${withGroup} of ${meta.size()} samples; set it for all or none"
 }
 def hasGroups       = withGroup > 0
 
@@ -135,7 +118,7 @@ def contrasts = deriveContrasts(meta, params.contrasts ?: [], params.baseline_gr
 // refSets: reference name    -> sc obs['condition'] labels it pools
 def refBy = (params.reference_by ?: 'group').toString()
 if (refBy == 'group' && !hasGroups) {
-    log.warn "reference_by = 'group' but sample_metadata has no 'group': using one reference per condition"
+    log.warn "reference_by = 'group' but the samplesheet has no 'group': using one reference per condition"
     refBy = 'condition'
 }
 if (!(refBy in ['group', 'condition', 'pooled'])) {
@@ -186,24 +169,20 @@ workflow {
         log.info "maSigPro skipped: " + (
             !params.run_timecourse ? "run_timecourse = false" :
             n_timepoints < 3       ? "only ${n_timepoints} distinct timepoint(s) ${timepoints} (need >= 3)" :
-                                     "sample_metadata has no 'group' per sample")
+                                     "the samplesheet has no 'group' per sample")
     }
 
     // ------------------------------------------------------------------
-    // 0. Spatial sample dirs, staged downstream as ./spatial_input/<sample>
-    //    samplesheet: PREPARE_SPATIAL (Space Ranger outs/ or h5ad + optional
-    //    delineation CSV); legacy: <spatial_input>/<sample> as given
+    // 0. Spatial sample dirs, staged downstream as ./spatial_input/<sample>:
+    //    PREPARE_SPATIAL turns each samplesheet row (Space Ranger outs/ or h5ad,
+    //    optional delineation CSV) into <sample>/outs/matrices/<sample>.h5ad and
+    //    applies the optional spot QC filters
     // ------------------------------------------------------------------
-    def spatialDirsCh
-    if (params.input) {
-        PREPARE_SPATIAL(
-            Channel.fromList(sheetRows.collect { r -> tuple(r[0], r[1], r[2], r[3]) }),
-            params.delineation_obs_key ?: ''
-        )
-        spatialDirsCh = PREPARE_SPATIAL.out.sample_dir.collect()
-    } else {
-        spatialDirsCh = Channel.value(samples.collect { s -> file("${params.spatial_input}/${s}", checkIfExists: true) })
-    }
+    PREPARE_SPATIAL(
+        Channel.fromList(sheetRows.collect { r -> tuple(r[0], r[1], r[2], r[3]) }),
+        params.delineation_obs_key ?: ''
+    )
+    def spatialDirsCh = PREPARE_SPATIAL.out.sample_dir.collect()
 
     // Spot QC report + plots (side branch: nothing downstream reads it)
     if (params.run_spatial_qc) {
@@ -421,14 +400,14 @@ def deriveContrasts(List meta, List explicit, baseline, List groupOrder, List co
     }
     out.each { c ->
         if (c.size() != 2 || c[0] == c[1] || !(c[0] in conds) || !(c[1] in conds)) {
-            error "Invalid contrast ${c}: need two different conditions from sample_metadata (${conds})"
+            error "Invalid contrast ${c}: need two different conditions from the samplesheet (${conds})"
         }
     }
     return out.unique()
 }
 
 // ---------------------------------------------------------------------------
-// Helper: write sample_metadata list → CSV file staged for a process
+// Helper: write the sample metadata (from the samplesheet) → CSV file staged for a process
 // ---------------------------------------------------------------------------
 def writeMetadataCsv(List metadata) {
     def f = file("${workDir}/sample_metadata_${workflow.sessionId}.csv")
