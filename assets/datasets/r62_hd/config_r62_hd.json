@@ -1,0 +1,22 @@
+{
+  "organism": "mouse",
+  "ref_level": "r62",
+  "single_cell_ref": "/path/to/r62_hd/prepared/reference/r62_hd_snrna_ref.h5ad",
+  "input": "/path/to/r62_hd/prepared/samplesheet_r62_hd.csv",
+  "ref_label": "cell_type",
+  "ref_counts_layer": "counts",
+  "reference_by": "condition",
+  "group_order": ["NT", "R62"],
+  "contrasts": [
+    ["R62_P0", "NT_P0"],
+    ["R62_4wk", "NT_4wk"],
+    ["R62_12wk", "NT_12wk"]
+  ],
+  "cutoff_celltypes": 0,
+  "areas": [],
+  "masked_celltypes": "",
+  "manual_celltypes": [],
+  "masigpro": {
+    "gene_lists": []
+  }
+}
