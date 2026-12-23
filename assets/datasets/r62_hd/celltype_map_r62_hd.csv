@@ -1,0 +1,48 @@
+timepoint,cell_type_original,cell_type,note
+P0,MSN (D1/D2),MSN,
+P0,Excitatory 1 - Upper Layer,Exc_upper,
+P0,Excitatory 2 - Mid Layer,Exc_mid,
+P0,Excitatory 3 - Deep Layer,Exc_deep,
+P0,Lateral / Inhibitory Neurons,Lateral_inhibitory,
+P0,Inhibitory 1,Inhibitory_1,
+P0,Inhibitory 2,Inhibitory_2,
+P0,Mixed Excitatory / Inhibitory,Mixed_exc_inh,
+P0,Astrocyte,Astrocyte,
+P0,Immature Cell Type,Immature,P0 only (proliferating immature-like neurons in the paper)
+P0,Vascular,Vascular,
+P0,Vascular Pericytes,Vascular,CHECK: merged into Vascular because 4wk and 12wk have no separate pericyte type
+P0,OPC,OPC,
+P0,Microglia / Immune,Microglia_immune,
+4wk,MSN (D1/D2),MSN,
+4wk,Excitatory 1 - Upper Layer,Exc_upper,
+4wk,Excitatory 2 - Mid Layer,Exc_mid,
+4wk,Excitatory 3 - Deep Layer,Exc_deep,
+4wk,Excitatory 4,Exc_4,CHECK: 4wk only; kept separate
+4wk,Lateral / Inhibitory Neurons,Lateral_inhibitory,
+4wk,Inhibitory / Interneuron 1,Inhibitory_1,CHECK: assumed to be the same population as Inhibitory 1 at P0 and 12wk
+4wk,Inhibitory 2,Inhibitory_2,
+4wk,Mixed Excitatory / Inhibitory,Mixed_exc_inh,
+4wk,Astrocyte,Astrocyte,
+4wk,Astrocyte / Ependymal,Astro_ependymal,
+4wk,Oligodendrocyte,Oligodendrocyte,absent at P0
+4wk,Vascular,Vascular,
+4wk,OPC,OPC,
+4wk,Microglia / Immune,Microglia_immune,
+4wk,Cholinergic Interneurons,Cholinergic_interneuron,absent at P0
+12wk,MSN (D1/D2+),MSN,CHECK: label differs from P0/4wk (D1/D2+); assumed the same population
+12wk,Excitatory 1 - Upper Layer,Exc_upper,
+12wk,Excitatory 2 - Mid Layer,Exc_mid,
+12wk,Excitatory 3 - Deep Layer,Exc_deep,
+12wk,Lateral / Inhibitory Neurons,Lateral_inhibitory,
+12wk,Inhibitory 1,Inhibitory_1,
+12wk,Inhibitory 2,Inhibitory_2,
+12wk,Interneuron,Interneuron,CHECK: 12wk only; could correspond to part of Inhibitory / Interneuron 1 at 4wk
+12wk,Mixed inhibitory/excitatory,Mixed_exc_inh,
+12wk,Astrocyte,Astrocyte,
+12wk,Astrocyte / Ependymal 1,Astro_ependymal,CHECK: 1 and 2 merged to match the single 4wk type
+12wk,Astrocyte / Ependymal 2,Astro_ependymal,CHECK: 1 and 2 merged to match the single 4wk type
+12wk,Oligodendrocyte,Oligodendrocyte,
+12wk,Vascular,Vascular,
+12wk,OPC,OPC,
+12wk,Microglia / Immune,Microglia_immune,
+12wk,Cholinergic Interneurons,Cholinergic_interneuron,

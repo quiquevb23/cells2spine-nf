@@ -34,6 +34,8 @@ Nextflow_reports/
 *.csv
 # samplesheets are configuration, not data
 !assets/**/samplesheet*.csv
+# cell-type label maps of the public datasets are configuration, not data
+!assets/datasets/**/celltype_map*.csv
 # empty placeholder inputs for the CI stub runs (never read)
 !tests/fixtures/**/*.h5ad
 !tests/fixtures/**/*.csv
